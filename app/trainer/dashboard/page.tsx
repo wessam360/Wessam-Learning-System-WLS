@@ -1,0 +1,1202 @@
+'use client';
+
+import React, { useState, useEffect } from 'react';
+import { useRouter } from 'next/navigation';
+import {
+  UserCheck,
+  BookOpen,
+  FileSpreadsheet,
+  Plus,
+  Clock,
+  CheckCircle2,
+  AlertCircle,
+  Loader2,
+  RefreshCw,
+  FileText,
+  Award,
+  ExternalLink,
+  Sparkles,
+  HelpCircle,
+  Eye,
+  CheckSquare,
+  Users,
+  LayoutDashboard,
+  Download,
+  Menu,
+  X,
+  Calendar,
+  Layers,
+  ChevronRight,
+} from 'lucide-react';
+
+interface ClassItem {
+  id: string;
+  name: string;
+  description: string | null;
+  _count: { students: number; quizzes: number; assignments: number };
+}
+
+interface ParsedQuestion {
+  questionText: string;
+  options: string[];
+  correctOption: number;
+  marks: number;
+}
+
+export default function TrainerDashboardPage() {
+  const router = useRouter();
+  const [classes, setClasses] = useState<ClassItem[]>([]);
+  const [selectedClassId, setSelectedClassId] = useState<string>('');
+  const [activeTab, setActiveTab] = useState<'OVERVIEW' | 'QUIZZES' | 'ASSIGNMENTS' | 'GRADEBOOK'>('OVERVIEW');
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [success, setSuccess] = useState<string | null>(null);
+
+  // Class Roster
+  const [classStudents, setClassStudents] = useState<any[]>([]);
+  const [loadingStudents, setLoadingStudents] = useState(false);
+
+  // Quizzes State
+  const [quizzes, setQuizzes] = useState<any[]>([]);
+  const [loadingQuizzes, setLoadingQuizzes] = useState(false);
+  const [showQuizModal, setShowQuizModal] = useState(false);
+  const [quizTitle, setQuizTitle] = useState('');
+  const [openingTime, setOpeningTime] = useState('');
+  const [closingTime, setClosingTime] = useState('');
+  const [quizTextPrompt, setQuizTextPrompt] = useState('');
+  const [parsedQuestions, setParsedQuestions] = useState<ParsedQuestion[]>([]);
+  const [creatingQuiz, setCreatingQuiz] = useState(false);
+
+  // Assignments State
+  const [assignments, setAssignments] = useState<any[]>([]);
+  const [loadingAssignments, setLoadingAssignments] = useState(false);
+  const [showAssignmentModal, setShowAssignmentModal] = useState(false);
+  const [assignmentTitle, setAssignmentTitle] = useState('');
+  const [assignmentDesc, setAssignmentDesc] = useState('');
+  const [assignmentFileUrl, setAssignmentFileUrl] = useState('');
+  const [assignmentDeadline, setAssignmentDeadline] = useState('');
+  const [assignmentTotalMarks, setAssignmentTotalMarks] = useState(100);
+  const [creatingAssignment, setCreatingAssignment] = useState(false);
+
+  // Grade Submissions State
+  const [gradingSubmission, setGradingSubmission] = useState<any | null>(null);
+  const [gradeInput, setGradeInput] = useState<number>(0);
+  const [feedbackInput, setFeedbackInput] = useState<string>('');
+  const [savingGrade, setSavingGrade] = useState(false);
+
+  // Excel Export State
+  const [exportingExcel, setExportingExcel] = useState(false);
+
+  // Fetch Trainer Classes
+  const fetchClasses = async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await fetch('/api/trainer/classes');
+      if (res.status === 401) {
+        router.push('/login');
+        return;
+      }
+      const data = await res.json();
+      if (data.classes) {
+        setClasses(data.classes);
+        if (data.classes.length > 0 && !selectedClassId) {
+          setSelectedClassId(data.classes[0].id);
+        }
+      }
+    } catch {
+      setError('Failed to load assigned classes.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchClasses();
+  }, []);
+
+  // Fetch Quizzes & Assignments when selectedClassId changes
+  const fetchClassDetails = async (classId: string) => {
+    if (!classId) return;
+    setLoadingQuizzes(true);
+    setLoadingAssignments(true);
+    setLoadingStudents(true);
+
+    try {
+      const [quizzesRes, assignmentsRes, classRes] = await Promise.all([
+        fetch(`/api/trainer/quizzes?classId=${classId}`),
+        fetch(`/api/trainer/assignments?classId=${classId}`),
+        fetch(`/api/trainer/classes?classId=${classId}`),
+      ]);
+
+      const quizzesData = await quizzesRes.json();
+      const assignmentsData = await assignmentsRes.json();
+      const classData = await classRes.json();
+
+      if (quizzesData.quizzes) setQuizzes(quizzesData.quizzes);
+      if (assignmentsData.assignments) setAssignments(assignmentsData.assignments);
+      if (classData.classes && classData.classes[0]) {
+        setClassStudents(classData.classes[0].students || []);
+      }
+    } catch {
+      setError('Failed to load class content.');
+    } finally {
+      setLoadingQuizzes(false);
+      setLoadingAssignments(false);
+      setLoadingStudents(false);
+    }
+  };
+
+  useEffect(() => {
+    if (selectedClassId) {
+      fetchClassDetails(selectedClassId);
+    }
+  }, [selectedClassId]);
+
+  // Automated Text-to-MCQ Parser
+  const parseRawTextToQuestions = (text: string): ParsedQuestion[] => {
+    if (!text.trim()) return [];
+    const questions: ParsedQuestion[] = [];
+    const blocks = text.split(/\n\s*\n/).filter((b) => b.trim().length > 0);
+
+    for (const block of blocks) {
+      const lines = block.split('\n').map((l) => l.trim()).filter(Boolean);
+      if (lines.length < 3) continue;
+
+      let qText = '';
+      const options: string[] = [];
+      let correctOpt = 0;
+
+      for (const line of lines) {
+        if (/^(Q\d*[:.]?|\d+[:.]?)/i.test(line)) {
+          qText = line.replace(/^(Q\d*[:.]?|\d+[:.]?)/i, '').trim();
+        } else if (/^[A-D][).:]/i.test(line)) {
+          options.push(line.replace(/^[A-D][).:]/i, '').trim());
+        } else if (/^(Answer|Correct)[:.]?\s*([A-D]|\d+)/i.test(line)) {
+          const match = line.match(/^(Answer|Correct)[:.]?\s*([A-D]|\d+)/i);
+          if (match) {
+            const val = match[2].toUpperCase();
+            if (val === 'A' || val === '1') correctOpt = 0;
+            else if (val === 'B' || val === '2') correctOpt = 1;
+            else if (val === 'C' || val === '3') correctOpt = 2;
+            else if (val === 'D' || val === '4') correctOpt = 3;
+          }
+        } else if (!qText) {
+          qText = line;
+        }
+      }
+
+      if (qText && options.length >= 2) {
+        questions.push({
+          questionText: qText,
+          options,
+          correctOption: correctOpt,
+          marks: 1,
+        });
+      }
+    }
+    return questions.slice(0, 50);
+  };
+
+  const handleTextPromptChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
+    const val = e.target.value;
+    setQuizTextPrompt(val);
+    setParsedQuestions(parseRawTextToQuestions(val));
+  };
+
+  const handleCreateQuiz = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedClassId || !quizTitle.trim() || parsedQuestions.length === 0) {
+      setError('Please provide a title, opening/closing dates, and at least 1 formatted question.');
+      return;
+    }
+    setCreatingQuiz(true);
+    setError(null);
+    try {
+      const res = await fetch('/api/trainer/quizzes', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          classId: selectedClassId,
+          title: quizTitle.trim(),
+          openingTime,
+          closingTime,
+          totalMarks: parsedQuestions.length * 5,
+          questions: parsedQuestions,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed to create quiz');
+      setSuccess(`Quiz "${data.quiz.title}" created with ${data.quiz.questions.length} MCQs!`);
+      setShowQuizModal(false);
+      setQuizTitle('');
+      setOpeningTime('');
+      setClosingTime('');
+      setQuizTextPrompt('');
+      setParsedQuestions([]);
+      fetchClassDetails(selectedClassId);
+    } catch (err: any) {
+      setError(err.message);
+    } finally {
+      setCreatingQuiz(false);
+    }
+  };
+
+  const handleCreateAssignment = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedClassId || !assignmentTitle.trim() || !assignmentDeadline) {
+      setError('Please fill in title and deadline.');
+      return;
+    }
+    setCreatingAssignment(true);
+    setError(null);
+    try {
+      const res = await fetch('/api/trainer/assignments', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          classId: selectedClassId,
+          title: assignmentTitle.trim(),
+          description: assignmentDesc.trim() || undefined,
+          fileUrl: assignmentFileUrl.trim() || undefined,
+          deadline: assignmentDeadline,
+          totalMarks: assignmentTotalMarks,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed to create assignment');
+      setSuccess(`Assignment "${data.assignment.title}" published!`);
+      setShowAssignmentModal(false);
+      setAssignmentTitle('');
+      setAssignmentDesc('');
+      setAssignmentFileUrl('');
+      setAssignmentDeadline('');
+      fetchClassDetails(selectedClassId);
+    } catch (err: any) {
+      setError(err.message);
+    } finally {
+      setCreatingAssignment(false);
+    }
+  };
+
+  const handleSaveGrade = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!gradingSubmission) return;
+    setSavingGrade(true);
+    setError(null);
+    try {
+      const res = await fetch('/api/trainer/assignments/grade', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          submissionId: gradingSubmission.id,
+          obtainedMarks: Number(gradeInput),
+          feedback: feedbackInput.trim() || undefined,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed to record grade');
+      setSuccess('Grade recorded successfully.');
+      setGradingSubmission(null);
+      fetchClassDetails(selectedClassId);
+    } catch (err: any) {
+      setError(err.message);
+    } finally {
+      setSavingGrade(false);
+    }
+  };
+
+  const handleExportExcel = async () => {
+    if (!selectedClassId) return;
+    setExportingExcel(true);
+    setError(null);
+    try {
+      const res = await fetch(`/api/export/excel?classId=${selectedClassId}`);
+      if (!res.ok) {
+        const data = await res.json();
+        throw new Error(data.error || 'Excel export failed');
+      }
+      const blob = await res.blob();
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      const currentClass = classes.find((c) => c.id === selectedClassId);
+      const safeName = currentClass ? currentClass.name.replace(/[^a-zA-Z0-9]/g, '_') : 'Class';
+      a.download = `WLS_${safeName}_Evaluation_Matrix.xlsx`;
+      document.body.appendChild(a);
+      a.click();
+      window.URL.revokeObjectURL(url);
+      setSuccess('Consolidated evaluation sheet exported successfully!');
+    } catch (err: any) {
+      setError(err.message);
+    } finally {
+      setExportingExcel(false);
+    }
+  };
+
+  const currentClass = classes.find((c) => c.id === selectedClassId);
+
+  const navItems = [
+    { id: 'OVERVIEW', label: 'Class Overview', icon: LayoutDashboard },
+    { id: 'QUIZZES', label: 'Quiz Engine (MCQs)', icon: FileSpreadsheet, count: quizzes.length },
+    { id: 'ASSIGNMENTS', label: 'Coursework & Grading', icon: FileText, count: assignments.length },
+    { id: 'GRADEBOOK', label: 'Marksheet & Export', icon: Award },
+  ];
+
+  return (
+    <div className="w-full min-h-[calc(100vh-4rem)] flex flex-col md:flex-row bg-[var(--background)]">
+      {/* Mobile Backdrop Overlay */}
+      {sidebarOpen && (
+        <div
+          onClick={() => setSidebarOpen(false)}
+          className="fixed inset-0 bg-black/50 backdrop-blur-sm z-40 md:hidden"
+        />
+      )}
+
+      {/* Professional Trainer LMS Sidebar */}
+      <aside
+        className={`wls-sidebar fixed md:sticky top-0 md:top-16 z-50 md:z-30 h-screen md:h-[calc(100vh-4rem)] w-72 shrink-0 p-5 sm:p-6 flex flex-col justify-between transition-transform duration-300 ease-in-out shadow-2xl md:shadow-none ${
+          sidebarOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0'
+        }`}
+      >
+        <div className="space-y-6">
+          {/* Header */}
+          <div className="flex items-center justify-between pb-3 border-b border-[var(--sidebar-border)]">
+            <div className="flex items-center gap-3">
+              <div className="w-9 h-9 rounded-xl bg-indigo-500/10 text-indigo-500 border border-indigo-500/20 flex items-center justify-center font-bold">
+                <UserCheck className="w-5 h-5" />
+              </div>
+              <div>
+                <h2 className="text-sm font-bold text-[var(--foreground)]">Trainer Portal</h2>
+                <p className="text-[11px] text-[var(--muted-text)]">Academic Evaluation</p>
+              </div>
+            </div>
+            <button
+              onClick={() => setSidebarOpen(false)}
+              className="md:hidden p-1.5 rounded-lg text-[var(--muted-text)] hover:text-[var(--foreground)] hover:bg-[var(--card-border)]/50 transition-colors"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
+
+          {/* Prominent Class Selector Dropdown */}
+          <div className="space-y-1.5">
+            <label className="text-[10px] uppercase font-bold text-[var(--muted-text)] tracking-wider">
+              Assigned Class Batch
+            </label>
+            <div className="relative">
+              <select
+                value={selectedClassId}
+                onChange={(e) => setSelectedClassId(e.target.value)}
+                className="wls-input w-full text-xs font-semibold cursor-pointer py-2 pl-3 pr-8"
+              >
+                {classes.length === 0 ? (
+                  <option value="">No classes assigned</option>
+                ) : (
+                  classes.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))
+                )}
+              </select>
+            </div>
+          </div>
+
+          {/* Navigation Links */}
+          <nav className="space-y-1.5">
+            {navItems.map((item) => {
+              const Icon = item.icon;
+              const isActive = activeTab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  onClick={() => {
+                    setActiveTab(item.id as any);
+                    setSidebarOpen(false);
+                  }}
+                  className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
+                    isActive
+                      ? 'bg-blue-50 dark:bg-blue-950/70 text-blue-600 dark:text-blue-400 border border-blue-200 dark:border-blue-800/80 shadow-sm'
+                      : 'text-[var(--muted-text)] hover:text-[var(--foreground)] hover:bg-[var(--card-border)]/40'
+                  }`}
+                >
+                  <div className="flex items-center gap-3">
+                    <Icon className={`w-4 h-4 ${isActive ? 'text-blue-500' : 'text-[var(--muted-text)]'}`} />
+                    <span>{item.label}</span>
+                  </div>
+                  {item.count !== undefined && (
+                    <span
+                      className={`text-[10px] px-2 py-0.5 rounded-full font-bold ${
+                        isActive
+                          ? 'bg-blue-200/50 dark:bg-blue-900/60 text-blue-700 dark:text-blue-300'
+                          : 'bg-[var(--card-border)] text-[var(--muted-text)]'
+                      }`}
+                    >
+                      {item.count}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </nav>
+        </div>
+
+        {/* Bottom Profile Info */}
+        <div className="pt-4 border-t border-[var(--sidebar-border)] space-y-3">
+          <div className="flex items-center gap-3 px-1">
+            <div className="w-9 h-9 rounded-full bg-indigo-500/10 text-indigo-500 font-bold flex items-center justify-center text-xs border border-indigo-500/20">
+              TR
+            </div>
+            <div className="flex flex-col min-w-0">
+              <span className="text-xs font-bold text-[var(--foreground)] truncate">Faculty Trainer</span>
+              <span className="text-[11px] text-[var(--muted-text)] truncate">{currentClass?.name || 'Academic Console'}</span>
+            </div>
+          </div>
+        </div>
+      </aside>
+
+      {/* Main Responsive Canvas */}
+      <main className="flex-1 min-w-0 p-5 sm:p-8 lg:p-10 space-y-6 sm:space-y-8 max-w-7xl mx-auto w-full">
+        {/* Top Header */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-[var(--card-border)]">
+          <div className="flex items-center gap-3.5">
+            <button
+              onClick={() => setSidebarOpen(true)}
+              className="md:hidden p-2 rounded-xl border border-[var(--card-border)] bg-[var(--card-bg)] text-[var(--foreground)] shadow-sm"
+              aria-label="Open navigation sidebar"
+            >
+              <Menu className="w-5 h-5" />
+            </button>
+            <div>
+              <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-[var(--foreground)]">
+                {activeTab === 'OVERVIEW' && 'Class Overview & Enrolled Roster'}
+                {activeTab === 'QUIZZES' && 'Automated Text-to-MCQ Quiz Engine'}
+                {activeTab === 'ASSIGNMENTS' && 'Coursework Briefs & Submissions'}
+                {activeTab === 'GRADEBOOK' && 'Consolidated Evaluation Marksheet'}
+              </h1>
+              <p className="text-xs text-[var(--muted-text)] mt-0.5">
+                Current Batch: <span className="text-[var(--foreground)] font-semibold">{currentClass ? currentClass.name : 'Select a class'}</span>
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2.5">
+            <button
+              onClick={() => fetchClassDetails(selectedClassId)}
+              disabled={loadingStudents}
+              className="wls-btn-secondary py-2 px-3.5 text-xs font-semibold"
+              title="Refresh"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${loadingStudents ? 'animate-spin' : ''}`} />
+              <span>Refresh Content</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Global Feedback Banners */}
+        {error && (
+          <div className="p-4 rounded-xl bg-red-50 dark:bg-red-950/50 border border-red-200 dark:border-red-900/80 text-red-700 dark:text-red-300 text-xs flex items-center justify-between shadow-sm">
+            <div className="flex items-center gap-2.5">
+              <AlertCircle className="w-4 h-4 shrink-0 text-red-500" />
+              <span className="font-medium">{error}</span>
+            </div>
+            <button onClick={() => setError(null)} className="text-red-500 hover:text-red-700 font-bold ml-2">
+              ×
+            </button>
+          </div>
+        )}
+        {success && (
+          <div className="p-4 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-900/80 text-emerald-700 dark:text-emerald-300 text-xs flex items-center justify-between shadow-sm">
+            <div className="flex items-center gap-2.5">
+              <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-500" />
+              <span className="font-medium">{success}</span>
+            </div>
+            <button onClick={() => setSuccess(null)} className="text-emerald-500 hover:text-emerald-700 font-bold ml-2">
+              ×
+            </button>
+          </div>
+        )}
+
+        {/* TAB 1: OVERVIEW */}
+        {activeTab === 'OVERVIEW' && (
+          <div className="space-y-6 sm:space-y-8">
+            {/* Class Stats */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 sm:gap-5">
+              <div className="wls-card p-5 sm:p-6 space-y-2">
+                <div className="flex items-center justify-between text-[var(--muted-text)]">
+                  <span className="text-xs font-bold uppercase tracking-wider">Enrolled Students</span>
+                  <Users className="w-4 h-4 text-blue-500" />
+                </div>
+                <div className="text-2xl sm:text-3xl font-extrabold text-[var(--foreground)]">{classStudents.length}</div>
+                <div className="text-[11px] text-[var(--muted-text)]">Active learners in batch</div>
+              </div>
+
+              <div className="wls-card p-5 sm:p-6 space-y-2">
+                <div className="flex items-center justify-between text-[var(--muted-text)]">
+                  <span className="text-xs font-bold uppercase tracking-wider">Examinations</span>
+                  <FileSpreadsheet className="w-4 h-4 text-indigo-500" />
+                </div>
+                <div className="text-2xl sm:text-3xl font-extrabold text-[var(--foreground)]">{quizzes.length}</div>
+                <div className="text-[11px] text-[var(--muted-text)]">Scheduled evaluations</div>
+              </div>
+
+              <div className="wls-card p-5 sm:p-6 space-y-2">
+                <div className="flex items-center justify-between text-[var(--muted-text)]">
+                  <span className="text-xs font-bold uppercase tracking-wider">Assignments</span>
+                  <FileText className="w-4 h-4 text-emerald-500" />
+                </div>
+                <div className="text-2xl sm:text-3xl font-extrabold text-[var(--foreground)]">{assignments.length}</div>
+                <div className="text-[11px] text-[var(--muted-text)]">Coursework briefs</div>
+              </div>
+            </div>
+
+            {/* Enrolled Students Table */}
+            <div className="wls-card p-6 space-y-4">
+              <div className="flex items-center justify-between">
+                <div>
+                  <h3 className="text-sm font-bold text-[var(--foreground)]">Enrolled Student Roster</h3>
+                  <p className="text-xs text-[var(--muted-text)]">Official students enrolled in this batch</p>
+                </div>
+              </div>
+
+              {loadingStudents ? (
+                <div className="py-12 flex justify-center text-blue-500">
+                  <Loader2 className="w-6 h-6 animate-spin" />
+                </div>
+              ) : classStudents.length === 0 ? (
+                <p className="text-xs text-[var(--muted-text)] py-8 text-center">
+                  No students enrolled in this class yet. Contact admin to import students via CSV.
+                </p>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-xs">
+                    <thead className="bg-[var(--table-header)] text-[var(--muted-text)] uppercase font-semibold text-[10px]">
+                      <tr>
+                        <th className="py-3 px-4 rounded-l-lg">Registration ID</th>
+                        <th className="py-3 px-4">Student Name</th>
+                        <th className="py-3 px-4">Phone</th>
+                        <th className="py-3 px-4 rounded-r-lg">Email Address</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[var(--card-border)]">
+                      {classStudents.map((cs: any) => (
+                        <tr key={cs.id} className="hover:bg-[var(--table-row-hover)] transition-colors">
+                          <td className="py-3.5 px-4 font-mono font-semibold text-blue-500">
+                            {cs.student.registrationId || 'N/A'}
+                          </td>
+                          <td className="py-3.5 px-4 font-semibold text-[var(--foreground)]">
+                            {cs.student.name}
+                          </td>
+                          <td className="py-3.5 px-4 text-[var(--muted-text)]">
+                            {cs.student.phoneNumber || '—'}
+                          </td>
+                          <td className="py-3.5 px-4 text-[var(--muted-text)] truncate max-w-[200px]">
+                            {cs.student.email}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* TAB 2: QUIZZES */}
+        {activeTab === 'QUIZZES' && (
+          <div className="space-y-6 sm:space-y-8">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <h3 className="text-sm font-bold text-[var(--foreground)]">Class Quizzes & Examinations</h3>
+                <p className="text-xs text-[var(--muted-text)]">Automated MCQ generator with timer enforcement</p>
+              </div>
+              <button
+                onClick={() => setShowQuizModal(true)}
+                className="wls-btn-primary py-2 px-3.5 text-xs font-semibold shadow-md"
+              >
+                <Plus className="w-4 h-4" /> Create MCQ Quiz
+              </button>
+            </div>
+
+            {/* Quizzes List */}
+            {quizzes.length === 0 ? (
+              <div className="wls-card p-12 text-center space-y-3">
+                <FileSpreadsheet className="w-10 h-10 text-[var(--muted-text)] mx-auto opacity-50" />
+                <p className="text-xs text-[var(--muted-text)]">No quizzes published for this class yet.</p>
+                <button
+                  onClick={() => setShowQuizModal(true)}
+                  className="wls-btn-primary py-2 px-3.5 text-xs inline-flex font-semibold shadow-md"
+                >
+                  <Plus className="w-3.5 h-3.5" /> Create First Quiz
+                </button>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                {quizzes.map((quiz) => {
+                  const now = new Date();
+                  const open = new Date(quiz.openingTime);
+                  const close = new Date(quiz.closingTime);
+                  const isOpen = now >= open && now <= close;
+                  const isUpcoming = now < open;
+
+                  return (
+                    <div key={quiz.id} className="wls-card p-6 flex flex-col justify-between space-y-4">
+                      <div className="space-y-2.5">
+                        <div className="flex items-start justify-between gap-3">
+                          <h4 className="text-sm font-bold text-[var(--foreground)] leading-snug">
+                            {quiz.title}
+                          </h4>
+                          <span
+                            className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full shrink-0 ${
+                              isOpen
+                                ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800'
+                                : isUpcoming
+                                ? 'bg-amber-50 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400 border border-amber-200 dark:border-amber-800'
+                                : 'bg-[var(--table-header)] text-[var(--muted-text)] border border-[var(--card-border)]'
+                            }`}
+                          >
+                            {isOpen ? 'Active Exam' : isUpcoming ? 'Upcoming' : 'Closed'}
+                          </span>
+                        </div>
+
+                        <div className="text-xs text-[var(--muted-text)] space-y-1">
+                          <div className="flex items-center gap-1.5">
+                            <Clock className="w-3.5 h-3.5 text-blue-500" />
+                            <span>Opens: {new Date(quiz.openingTime).toLocaleString()}</span>
+                          </div>
+                          <div className="flex items-center gap-1.5">
+                            <Clock className="w-3.5 h-3.5 text-red-500" />
+                            <span>Closes: {new Date(quiz.closingTime).toLocaleString()}</span>
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="pt-3.5 border-t border-[var(--card-border)] flex items-center justify-between text-xs font-semibold">
+                        <span className="text-blue-500">
+                          {quiz.questions?.length || 0} Questions ({quiz.totalMarks} Marks)
+                        </span>
+                        <span className="text-[var(--muted-text)]">
+                          {quiz._count?.attempts || 0} Submissions
+                        </span>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
+            {/* Create Quiz Modal with Text-to-MCQ Engine */}
+            {showQuizModal && (
+              <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+                <div className="wls-card max-w-3xl w-full p-6 sm:p-7 space-y-5 max-h-[85vh] flex flex-col shadow-2xl">
+                  <div className="flex items-center justify-between pb-3.5 border-b border-[var(--card-border)]">
+                    <div>
+                      <h3 className="text-base font-bold text-[var(--foreground)] flex items-center gap-2">
+                        <Sparkles className="w-5 h-5 text-blue-500" /> Text-to-MCQ Automated Quiz Engine
+                      </h3>
+                      <p className="text-xs text-[var(--muted-text)]">
+                        Paste up to 50 raw text questions with options and answer keys
+                      </p>
+                    </div>
+                    <button
+                      onClick={() => setShowQuizModal(false)}
+                      className="text-[var(--muted-text)] hover:text-[var(--foreground)] p-1.5 rounded-lg"
+                    >
+                      <X className="w-5 h-5" />
+                    </button>
+                  </div>
+
+                  <form onSubmit={handleCreateQuiz} className="flex-1 overflow-y-auto space-y-4 pr-1">
+                    <div>
+                      <label className="text-xs font-semibold text-[var(--foreground)]">Quiz Title</label>
+                      <input
+                        type="text"
+                        placeholder="e.g. Midterm Evaluation: System Architecture & Algorithms"
+                        value={quizTitle}
+                        onChange={(e) => setQuizTitle(e.target.value)}
+                        className="wls-input w-full mt-1.5 text-xs"
+                        required
+                      />
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                      <div>
+                        <label className="text-xs font-semibold text-[var(--foreground)]">Opening Time (Exam Lock)</label>
+                        <input
+                          type="datetime-local"
+                          value={openingTime}
+                          onChange={(e) => setOpeningTime(e.target.value)}
+                          className="wls-input w-full mt-1.5 text-xs"
+                          required
+                        />
+                      </div>
+                      <div>
+                        <label className="text-xs font-semibold text-[var(--foreground)]">Closing Time (Deadline Lock)</label>
+                        <input
+                          type="datetime-local"
+                          value={closingTime}
+                          onChange={(e) => setClosingTime(e.target.value)}
+                          className="wls-input w-full mt-1.5 text-xs"
+                          required
+                        />
+                      </div>
+                    </div>
+
+                    {/* Raw Text MCQ Parser Dropzone */}
+                    <div>
+                      <div className="flex items-center justify-between">
+                        <label className="text-xs font-semibold text-[var(--foreground)]">
+                          Paste Raw MCQ Text (Up to 50 Questions)
+                        </label>
+                        <span className="text-[10px] font-mono text-blue-500 font-bold">
+                          {parsedQuestions.length} parsed successfully
+                        </span>
+                      </div>
+                      <textarea
+                        rows={7}
+                        placeholder={`1. What is ACID in relational databases?
+A) Atomicity, Consistency, Isolation, Durability
+B) Automated Code Integration Deployment
+C) Advanced Cloud Infrastructure Design
+D) Asynchronous Cache Index Directory
+Answer: A
+
+2. Which SQL clause guarantees transaction atomicity?
+A) COMMIT / ROLLBACK
+B) SELECT DISTINCT
+C) GROUP BY
+D) DROP INDEX
+Answer: A`}
+                        value={quizTextPrompt}
+                        onChange={handleTextPromptChange}
+                        className="wls-input w-full mt-1.5 font-mono text-xs leading-relaxed"
+                        required
+                      />
+                    </div>
+
+                    {/* Live Parser Preview */}
+                    {parsedQuestions.length > 0 && (
+                      <div className="p-4 rounded-xl bg-[var(--table-header)] border border-[var(--card-border)] space-y-2.5">
+                        <span className="text-xs font-bold text-[var(--foreground)] flex items-center gap-1.5">
+                          <CheckCircle2 className="w-4 h-4 text-emerald-500" /> Live Questions Preview ({parsedQuestions.length})
+                        </span>
+                        <div className="space-y-2 max-h-40 overflow-y-auto pr-1">
+                          {parsedQuestions.map((pq, idx) => (
+                            <div key={idx} className="text-xs p-2.5 rounded-lg bg-[var(--card-bg)] border border-[var(--card-border)]">
+                              <span className="font-semibold text-blue-500 mr-1.5">#{idx + 1}</span>
+                              <span className="text-[var(--foreground)] font-medium">{pq.questionText}</span>
+                              <div className="text-[11px] text-emerald-600 dark:text-emerald-400 mt-1 font-semibold">
+                                Correct: Option {String.fromCharCode(65 + pq.correctOption)} ({pq.options[pq.correctOption]})
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    <div className="pt-2 flex justify-end gap-2.5">
+                      <button
+                        type="button"
+                        onClick={() => setShowQuizModal(false)}
+                        className="wls-btn-secondary py-2 px-4 text-xs font-semibold"
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="submit"
+                        disabled={creatingQuiz || parsedQuestions.length === 0}
+                        className="wls-btn-primary py-2 px-4 text-xs font-semibold shadow-md"
+                      >
+                        {creatingQuiz ? <Loader2 className="w-4 h-4 animate-spin" /> : <Plus className="w-4 h-4" />}
+                        Save & Schedule Quiz
+                      </button>
+                    </div>
+                  </form>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* TAB 3: ASSIGNMENTS */}
+        {activeTab === 'ASSIGNMENTS' && (
+          <div className="space-y-6 sm:space-y-8">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <h3 className="text-sm font-bold text-[var(--foreground)]">Coursework & Assignment Grading</h3>
+                <p className="text-xs text-[var(--muted-text)]">Manage assignment briefs and grade student file uploads</p>
+              </div>
+              <button
+                onClick={() => setShowAssignmentModal(true)}
+                className="wls-btn-primary py-2 px-3.5 text-xs font-semibold shadow-md"
+              >
+                <Plus className="w-4 h-4" /> Create Assignment Brief
+              </button>
+            </div>
+
+            {/* Assignments List */}
+            {assignments.length === 0 ? (
+              <div className="wls-card p-12 text-center space-y-3">
+                <FileText className="w-10 h-10 text-[var(--muted-text)] mx-auto opacity-50" />
+                <p className="text-xs text-[var(--muted-text)]">No assignments created yet.</p>
+                <button
+                  onClick={() => setShowAssignmentModal(true)}
+                  className="wls-btn-primary py-2 px-3.5 text-xs inline-flex font-semibold shadow-md"
+                >
+                  <Plus className="w-3.5 h-3.5" /> Publish First Assignment
+                </button>
+              </div>
+            ) : (
+              <div className="space-y-5">
+                {assignments.map((asgn) => (
+                  <div key={asgn.id} className="wls-card p-6 space-y-4">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                      <div>
+                        <h4 className="text-sm font-bold text-[var(--foreground)]">{asgn.title}</h4>
+                        <p className="text-xs text-[var(--muted-text)] mt-0.5">
+                          Deadline: {new Date(asgn.deadline).toLocaleString()} • Total Marks: {asgn.totalMarks}
+                        </p>
+                      </div>
+                      {asgn.fileUrl && (
+                        <a
+                          href={asgn.fileUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="wls-btn-secondary py-1.5 px-3 text-xs inline-flex items-center gap-1.5 font-semibold"
+                        >
+                          <ExternalLink className="w-3.5 h-3.5 text-blue-500" /> Resource File
+                        </a>
+                      )}
+                    </div>
+
+                    {asgn.description && (
+                      <p className="text-xs text-[var(--foreground)] bg-[var(--table-header)] p-3.5 rounded-xl leading-relaxed">
+                        {asgn.description}
+                      </p>
+                    )}
+
+                    {/* Submissions Section */}
+                    <div className="pt-3.5 border-t border-[var(--card-border)] space-y-2.5">
+                      <span className="text-xs font-bold text-[var(--foreground)]">
+                        Student Submissions ({asgn.submissions?.length || 0})
+                      </span>
+
+                      {asgn.submissions?.length === 0 ? (
+                        <p className="text-[11px] text-[var(--muted-text)]">No submissions received yet.</p>
+                      ) : (
+                        <div className="overflow-x-auto">
+                          <table className="w-full text-left text-xs">
+                            <thead className="bg-[var(--table-header)] text-[var(--muted-text)] uppercase font-semibold text-[10px]">
+                              <tr>
+                                <th className="py-2.5 px-3.5 rounded-l-lg">Student</th>
+                                <th className="py-2.5 px-3.5">File / Work Link</th>
+                                <th className="py-2.5 px-3.5">Submitted At</th>
+                                <th className="py-2.5 px-3.5">Marks</th>
+                                <th className="py-2.5 px-3.5 text-right rounded-r-lg">Action</th>
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-[var(--card-border)]">
+                              {asgn.submissions.map((sub: any) => (
+                                <tr key={sub.id} className="hover:bg-[var(--table-row-hover)] transition-colors">
+                                  <td className="py-3 px-3.5">
+                                    <div className="font-semibold text-[var(--foreground)]">{sub.student.name}</div>
+                                    <div className="text-[10px] text-[var(--muted-text)] font-mono">
+                                      {sub.student.registrationId || sub.student.email}
+                                    </div>
+                                  </td>
+                                  <td className="py-3 px-3.5">
+                                    <a
+                                      href={sub.fileUrl}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      className="text-xs font-semibold text-blue-500 hover:underline flex items-center gap-1"
+                                    >
+                                      <ExternalLink className="w-3 h-3" /> View Work
+                                    </a>
+                                  </td>
+                                  <td className="py-3 px-3.5 text-[var(--muted-text)] text-[11px]">
+                                    {new Date(sub.submittedAt).toLocaleDateString()}
+                                  </td>
+                                  <td className="py-3 px-3.5">
+                                    {sub.obtainedMarks !== null ? (
+                                      <span className="font-bold text-emerald-500">
+                                        {sub.obtainedMarks} / {asgn.totalMarks}
+                                      </span>
+                                    ) : (
+                                      <span className="text-[10px] text-amber-500 font-bold px-2 py-0.5 rounded-full bg-amber-50 dark:bg-amber-950/60">
+                                        Pending Grade
+                                      </span>
+                                    )}
+                                  </td>
+                                  <td className="py-3 px-3.5 text-right">
+                                    <button
+                                      onClick={() => {
+                                        setGradingSubmission(sub);
+                                        setGradeInput(sub.obtainedMarks || 0);
+                                        setFeedbackInput(sub.feedback || '');
+                                      }}
+                                      className="wls-btn-secondary py-1 px-3 text-xs font-semibold"
+                                    >
+                                      Grade Work
+                                    </button>
+                                  </td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {/* Create Assignment Modal */}
+            {showAssignmentModal && (
+              <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+                <div className="wls-card max-w-lg w-full p-6 sm:p-7 space-y-4 shadow-2xl">
+                  <div className="flex items-center justify-between pb-3.5 border-b border-[var(--card-border)]">
+                    <h3 className="text-base font-bold text-[var(--foreground)]">Publish Assignment Brief</h3>
+                    <button
+                      onClick={() => setShowAssignmentModal(false)}
+                      className="text-[var(--muted-text)] hover:text-[var(--foreground)] p-1.5 rounded-lg"
+                    >
+                      <X className="w-5 h-5" />
+                    </button>
+                  </div>
+                  <form onSubmit={handleCreateAssignment} className="space-y-3.5">
+                    <div>
+                      <label className="text-xs font-semibold text-[var(--foreground)]">Assignment Title</label>
+                      <input
+                        type="text"
+                        placeholder="e.g. Build RESTful Microservice with PostgreSQL"
+                        value={assignmentTitle}
+                        onChange={(e) => setAssignmentTitle(e.target.value)}
+                        className="wls-input w-full mt-1.5 text-xs"
+                        required
+                      />
+                    </div>
+                    <div>
+                      <label className="text-xs font-semibold text-[var(--foreground)]">Description / Brief</label>
+                      <textarea
+                        rows={3}
+                        placeholder="Detailed assignment guidelines and rubric requirements..."
+                        value={assignmentDesc}
+                        onChange={(e) => setAssignmentDesc(e.target.value)}
+                        className="wls-input w-full mt-1.5 text-xs"
+                      />
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                      <div>
+                        <label className="text-xs font-semibold text-[var(--foreground)]">Deadline</label>
+                        <input
+                          type="datetime-local"
+                          value={assignmentDeadline}
+                          onChange={(e) => setAssignmentDeadline(e.target.value)}
+                          className="wls-input w-full mt-1.5 text-xs"
+                          required
+                        />
+                      </div>
+                      <div>
+                        <label className="text-xs font-semibold text-[var(--foreground)]">Total Marks</label>
+                        <input
+                          type="number"
+                          value={assignmentTotalMarks}
+                          onChange={(e) => setAssignmentTotalMarks(Number(e.target.value))}
+                          className="wls-input w-full mt-1.5 text-xs font-semibold"
+                          required
+                        />
+                      </div>
+                    </div>
+                    <div>
+                      <label className="text-xs font-semibold text-[var(--foreground)]">Resource / Starter File URL</label>
+                      <input
+                        type="url"
+                        placeholder="https://github.com/... or Google Drive link"
+                        value={assignmentFileUrl}
+                        onChange={(e) => setAssignmentFileUrl(e.target.value)}
+                        className="wls-input w-full mt-1.5 text-xs"
+                      />
+                    </div>
+                    <div className="pt-2 flex justify-end gap-2.5">
+                      <button
+                        type="button"
+                        onClick={() => setShowAssignmentModal(false)}
+                        className="wls-btn-secondary py-2 px-3.5 text-xs font-semibold"
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="submit"
+                        disabled={creatingAssignment}
+                        className="wls-btn-primary py-2 px-4 text-xs font-semibold shadow-md"
+                      >
+                        {creatingAssignment ? <Loader2 className="w-4 h-4 animate-spin" /> : <Plus className="w-4 h-4" />}
+                        Publish Assignment
+                      </button>
+                    </div>
+                  </form>
+                </div>
+              </div>
+            )}
+
+            {/* Grading Modal */}
+            {gradingSubmission && (
+              <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+                <div className="wls-card max-w-md w-full p-6 sm:p-7 space-y-4 shadow-2xl">
+                  <div className="flex items-center justify-between pb-3.5 border-b border-[var(--card-border)]">
+                    <div>
+                      <h3 className="text-base font-bold text-[var(--foreground)]">Grade Student Submission</h3>
+                      <p className="text-xs text-[var(--muted-text)]">{gradingSubmission.student.name}</p>
+                    </div>
+                    <button
+                      onClick={() => setGradingSubmission(null)}
+                      className="text-[var(--muted-text)] hover:text-[var(--foreground)] p-1.5 rounded-lg"
+                    >
+                      <X className="w-5 h-5" />
+                    </button>
+                  </div>
+                  <form onSubmit={handleSaveGrade} className="space-y-3.5">
+                    <div>
+                      <label className="text-xs font-semibold text-[var(--foreground)]">Obtained Marks</label>
+                      <input
+                        type="number"
+                        value={gradeInput}
+                        onChange={(e) => setGradeInput(Number(e.target.value))}
+                        className="wls-input w-full mt-1.5 text-sm font-bold"
+                        required
+                      />
+                    </div>
+                    <div>
+                      <label className="text-xs font-semibold text-[var(--foreground)]">Feedback / Comments</label>
+                      <textarea
+                        rows={3}
+                        placeholder="Specific feedback on technical implementation, code quality, etc."
+                        value={feedbackInput}
+                        onChange={(e) => setFeedbackInput(e.target.value)}
+                        className="wls-input w-full mt-1.5 text-xs"
+                      />
+                    </div>
+                    <div className="pt-2 flex justify-end gap-2.5">
+                      <button
+                        type="button"
+                        onClick={() => setGradingSubmission(null)}
+                        className="wls-btn-secondary py-2 px-3.5 text-xs font-semibold"
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="submit"
+                        disabled={savingGrade}
+                        className="wls-btn-primary py-2 px-4 text-xs font-semibold shadow-md"
+                      >
+                        {savingGrade ? <Loader2 className="w-4 h-4 animate-spin" /> : 'Save Grade'}
+                      </button>
+                    </div>
+                  </form>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* TAB 4: GRADEBOOK & EXCEL EXPORT */}
+        {activeTab === 'GRADEBOOK' && (
+          <div className="space-y-6 sm:space-y-8">
+            <div className="wls-card p-6 sm:p-8 space-y-6">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-[var(--card-border)]">
+                <div>
+                  <h3 className="text-base font-bold text-[var(--foreground)] flex items-center gap-2">
+                    <Award className="w-5 h-5 text-amber-500" /> Class Evaluation Matrix & Report Export
+                  </h3>
+                  <p className="text-xs text-[var(--muted-text)] mt-1">
+                    Export a consolidated class evaluation sheet (.xlsx) containing all quiz & assignment scores, percentages, and final letter grades.
+                  </p>
+                </div>
+                <button
+                  onClick={handleExportExcel}
+                  disabled={exportingExcel || !selectedClassId}
+                  className="wls-btn-primary py-2.5 px-4 text-xs font-semibold shrink-0 shadow-lg"
+                >
+                  {exportingExcel ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin" /> Generating Sheet...
+                    </>
+                  ) : (
+                    <>
+                      <Download className="w-4 h-4" /> Export Class Matrix (.xlsx)
+                    </>
+                  )}
+                </button>
+              </div>
+
+              {/* Matrix Feature Highlights */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+                <div className="p-4 rounded-xl bg-[var(--table-header)] space-y-1">
+                  <span className="text-xs font-bold text-[var(--foreground)]">Consolidated Matrix</span>
+                  <p className="text-[11px] text-[var(--muted-text)]">
+                    Single sheet mapping every student against every Quiz 1..N and Assignment 1..N.
+                  </p>
+                </div>
+                <div className="p-4 rounded-xl bg-[var(--table-header)] space-y-1">
+                  <span className="text-xs font-bold text-[var(--foreground)]">Automatic Percentages</span>
+                  <p className="text-[11px] text-[var(--muted-text)]">
+                    Auto-computed totals and weighted overall percentages across all assessments.
+                  </p>
+                </div>
+                <div className="p-4 rounded-xl bg-[var(--table-header)] space-y-1">
+                  <span className="text-xs font-bold text-[var(--foreground)]">Final Letter Grades</span>
+                  <p className="text-[11px] text-[var(--muted-text)]">
+                    Graded into standard academic bands: A+ (≥90%), A (≥80%), B (≥70%), C (≥60%), D (≥50%), F.
+                  </p>
+                </div>
+              </div>
+
+              {/* Roster Preview */}
+              <div className="space-y-3.5">
+                <h4 className="text-xs font-bold text-[var(--foreground)]">Class Enrolled Roster Preview</h4>
+                {classStudents.length === 0 ? (
+                  <p className="text-xs text-[var(--muted-text)] py-8 text-center">No students enrolled yet.</p>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left text-xs">
+                      <thead className="bg-[var(--table-header)] text-[var(--muted-text)] uppercase font-semibold text-[10px]">
+                        <tr>
+                          <th className="py-3 px-4 rounded-l-lg">Student Name</th>
+                          <th className="py-3 px-4">Registration ID</th>
+                          <th className="py-3 px-4">Phone</th>
+                          <th className="py-3 px-4 text-right rounded-r-lg">Status</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-[var(--card-border)]">
+                        {classStudents.map((cs: any) => (
+                          <tr key={cs.id} className="hover:bg-[var(--table-row-hover)] transition-colors">
+                            <td className="py-3.5 px-4 font-semibold text-[var(--foreground)]">{cs.student.name}</td>
+                            <td className="py-3.5 px-4 font-mono text-blue-500 font-semibold">
+                              {cs.student.registrationId || 'N/A'}
+                            </td>
+                            <td className="py-3.5 px-4 text-[var(--muted-text)]">{cs.student.phoneNumber || '—'}</td>
+                            <td className="py-3.5 px-4 text-right">
+                              <span className="text-[10px] font-bold text-emerald-500 px-2.5 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/50">
+                                Enrolled
+                              </span>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+      </main>
+    </div>
+  );
+}

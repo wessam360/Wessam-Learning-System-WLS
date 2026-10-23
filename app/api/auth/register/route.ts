@@ -6,17 +6,19 @@ export const dynamic = 'force-dynamic';
 
 export async function POST(req: Request) {
   try {
-    const { name, email, password, department, designation } = await req.json();
+    const { name, email, password, phoneNumber, role } = await req.json();
 
     if (!name || !email || !password) {
       return NextResponse.json(
-        { error: 'Name, email, and password are required fields.' },
+        { error: 'Name, email, and password are required.' },
         { status: 400 }
       );
     }
 
+    const cleanEmail = email.toLowerCase().trim();
+
     const existingUser = await prisma.user.findUnique({
-      where: { email: email.toLowerCase().trim() },
+      where: { email: cleanEmail },
     });
 
     if (existingUser) {
@@ -27,42 +29,31 @@ export async function POST(req: Request) {
     }
 
     const passwordHash = await hashPassword(password);
+    const assignedRole = role === 'ADMIN' ? 'TRAINER' : (role || 'TRAINER'); // Cannot self-register as ADMIN
 
     const user = await prisma.user.create({
       data: {
-        name,
-        email: email.toLowerCase().trim(),
+        name: name.trim(),
+        email: cleanEmail,
+        phoneNumber: phoneNumber ? phoneNumber.trim() : null,
         passwordHash,
-        role: 'TEACHER',
-        teacherProfile: {
-          create: {
-            department: department || 'Computer Science & AI',
-            designation: designation || 'Instructor',
-          },
-        },
+        role: assignedRole,
       },
-      include: { teacherProfile: true },
     });
 
     const sessionPayload = {
       id: user.id,
       email: user.email,
       name: user.name,
-      role: 'TEACHER' as const,
-      teacherProfileId: user.teacherProfile?.id,
+      role: user.role as 'ADMIN' | 'TRAINER' | 'STUDENT',
+      registrationId: user.registrationId,
     };
 
     const token = signToken(sessionPayload);
 
     const response = NextResponse.json({
       success: true,
-      user: {
-        id: user.id,
-        email: user.email,
-        name: user.name,
-        role: user.role,
-        teacherProfileId: user.teacherProfile?.id,
-      },
+      user: sessionPayload,
     });
 
     response.cookies.set('wls_token', token, {
@@ -75,12 +66,10 @@ export async function POST(req: Request) {
 
     return response;
   } catch (error: unknown) {
-    const errorMessage = error instanceof Error ? error.message : 'Database error';
-    console.error('Registration error details:', error);
+    console.error('Registration error:', error);
+    const msg = error instanceof Error ? error.message : 'Database error';
     return NextResponse.json(
-      {
-        error: `Teacher registration failed: ${errorMessage}. (Ensure database schema is pushed via 'npx prisma db push')`,
-      },
+      { error: `Registration failed: ${msg}` },
       { status: 500 }
     );
   }

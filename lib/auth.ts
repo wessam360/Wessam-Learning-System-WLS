@@ -1,6 +1,7 @@
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { cookies } from 'next/headers';
+import { prisma } from '@/lib/prisma';
 
 const JWT_SECRET = process.env.JWT_SECRET || 'wls_super_secret_jwt_key_2026_wessam_learning_system_secure_786';
 
@@ -8,8 +9,8 @@ export interface UserSession {
   id: string;
   email: string;
   name: string;
-  role: 'ADMIN' | 'TEACHER' | 'STUDENT';
-  teacherProfileId?: string;
+  role: 'ADMIN' | 'TRAINER' | 'STUDENT';
+  registrationId?: string | null;
 }
 
 export async function hashPassword(password: string): Promise<string> {
@@ -41,5 +42,42 @@ export async function getSession(): Promise<UserSession | null> {
     return verifyToken(token);
   } catch {
     return null;
+  }
+}
+
+/**
+ * Ensures Master Admin exists in database according to environment variables.
+ * Automatically bootstraps if no admin record is found.
+ */
+export async function ensureMasterAdmin() {
+  try {
+    const adminEmail = (process.env.ADMIN_EMAIL || 'wessamaftab@gmail.com').toLowerCase().trim();
+    const adminPassword = process.env.ADMIN_PASSWORD || 'Sami@n78600';
+    const adminName = process.env.ADMIN_NAME || 'Wessam Aftab (Master Admin)';
+
+    const existingAdmin = await prisma.user.findFirst({
+      where: { role: 'ADMIN' },
+    });
+
+    if (!existingAdmin) {
+      const passwordHash = await hashPassword(adminPassword);
+      await prisma.user.upsert({
+        where: { email: adminEmail },
+        update: {
+          role: 'ADMIN',
+          name: adminName,
+          passwordHash,
+        },
+        create: {
+          email: adminEmail,
+          name: adminName,
+          role: 'ADMIN',
+          passwordHash,
+        },
+      });
+      console.log('✅ Auto-bootstrapped Master Admin:', adminEmail);
+    }
+  } catch (error) {
+    console.error('Master admin bootstrap check error:', error);
   }
 }

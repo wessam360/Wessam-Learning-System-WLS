@@ -10,98 +10,122 @@ datasource db {
 }
 
 model User {
-  id           String             @id @default(cuid())
-  name         String
-  email        String             @unique
-  passwordHash String
-  role         String             @default("STUDENT") // ADMIN, TEACHER, STUDENT
-  createdAt    DateTime           @default(now())
-  updatedAt    DateTime           @updatedAt
+  id             String    @id @default(cuid())
+  role           String    @default("STUDENT") // ADMIN, TRAINER, STUDENT
+  registrationId String?   @unique
+  name           String
+  email          String    @unique
+  phoneNumber    String?
+  passwordHash   String
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
 
-  teacherProfile    TeacherProfile?
-  studentProfile    StudentProfile?
-  evaluationsGiven  ProjectEvaluation[]
+  trainerClasses        ClassTrainer[]
+  studentClasses        ClassStudent[]
+  quizAttempts          QuizAttempt[]
+  assignmentSubmissions AssignmentSubmission[]
 }
 
-model TeacherProfile {
+model Class {
   id          String   @id @default(cuid())
-  userId      String   @unique
-  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  department  String?  @default("Computer Science & AI")
-  designation String?  @default("Senior Instructor")
+  name        String
+  description String?
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
-  assignedSubmissions ProjectSubmission[]
+  trainers    ClassTrainer[]
+  students    ClassStudent[]
+  quizzes     Quiz[]
+  assignments Assignment[]
 }
 
-model StudentProfile {
+model ClassTrainer {
   id        String   @id @default(cuid())
-  userId    String   @unique
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  studentId String   @unique
-  course    String
-  schedule  String
-  gender    String
+  classId   String
+  class     Class    @relation(fields: [classId], references: [id], onDelete: Cascade)
+  trainerId String
+  trainer   User     @relation(fields: [trainerId], references: [id], onDelete: Cascade)
   createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+
+  @@unique([classId, trainerId])
 }
 
-model ProjectSubmission {
+model ClassStudent {
+  id        String   @id @default(cuid())
+  classId   String
+  class     Class    @relation(fields: [classId], references: [id], onDelete: Cascade)
+  studentId String
+  student   User     @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@unique([classId, studentId])
+}
+
+model Quiz {
+  id          String    @id @default(cuid())
+  classId     String
+  class       Class     @relation(fields: [classId], references: [id], onDelete: Cascade)
+  title       String
+  openingTime DateTime
+  closingTime DateTime
+  totalMarks  Float     @default(100)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  questions Question[]
+  attempts  QuizAttempt[]
+}
+
+model Question {
   id            String   @id @default(cuid())
-  studentIdCode String   // e.g. WLS-2026-001
-  studentName   String
-  course        String
-  schedule      String   // Mon-Tue, Wed-Thu, Sat-Sun
-  gender        String   // Male, Female, Other
-  projectName   String
-  projectUrl    String
-  portfolioUrl  String
-  
-  teacherId     String
-  teacher       TeacherProfile @relation(fields: [teacherId], references: [id])
-  
-  status        String   @default("PENDING") // PENDING, EVALUATED
-
-  academicRecord AcademicRecord?
-  evaluation     ProjectEvaluation?
-
+  quizId        String
+  quiz          Quiz     @relation(fields: [quizId], references: [id], onDelete: Cascade)
+  questionText  String
+  options       String   // JSON encoded array of string options e.g. ["Option A", "Option B", ...]
+  correctOption Int      // 0-indexed index of correct option
+  marks         Float    @default(1)
   createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
 }
 
-model AcademicRecord {
-  id            String            @id @default(cuid())
-  submissionId  String            @unique
-  submission    ProjectSubmission @relation(fields: [submissionId], references: [id], onDelete: Cascade)
+model QuizAttempt {
+  id          String   @id @default(cuid())
+  quizId      String
+  quiz        Quiz     @relation(fields: [quizId], references: [id], onDelete: Cascade)
+  studentId   String
+  student     User     @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  answers     String   // JSON encoded object of questionId -> selectedOption index
+  score       Float    @default(0)
+  submittedAt DateTime @default(now())
 
-  participation Float             @default(0) // Max 10
-  attendance    Float             @default(0) // Max 10
-  quizzes       Float             @default(0) // Max 20
-  assignments   Float             @default(0) // Max 20
-
-  createdAt     DateTime          @default(now())
-  updatedAt     DateTime          @updatedAt
+  @@unique([quizId, studentId])
 }
 
-model ProjectEvaluation {
-  id                String            @id @default(cuid())
-  submissionId      String            @unique
-  submission        ProjectSubmission @relation(fields: [submissionId], references: [id], onDelete: Cascade)
+model Assignment {
+  id          String   @id @default(cuid())
+  classId     String
+  class       Class    @relation(fields: [classId], references: [id], onDelete: Cascade)
+  title       String
+  description String
+  fileUrl     String?
+  deadline    DateTime
+  totalMarks  Float    @default(100)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
 
-  synopsisScore     Float             @default(0) // Max 10
-  uiUxScore         Float             @default(0) // Max 20
-  innovationScore   Float             @default(0) // Max 30
-  reportingScore    Float             @default(0) // Max 10
-  outcomesScore     Float             @default(0) // Max 10
-  groupScore        Float             @default(0) // Max 10
-  presentationScore Float             @default(0) // Max 10
-  totalScore        Float             @default(0) // Max 100
+  submissions AssignmentSubmission[]
+}
 
-  feedback          String?
-  evaluatorId       String
-  evaluator         User              @relation(fields: [evaluatorId], references: [id])
+model AssignmentSubmission {
+  id            String     @id @default(cuid())
+  assignmentId  String
+  assignment    Assignment @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+  studentId     String
+  student       User       @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  fileUrl       String
+  obtainedMarks Float?
+  feedback      String?
+  submittedAt   DateTime   @default(now())
+  updatedAt     DateTime   @updatedAt
 
-  createdAt         DateTime          @default(now())
-  updatedAt         DateTime          @updatedAt
+  @@unique([assignmentId, studentId])
 }

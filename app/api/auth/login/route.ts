@@ -1,28 +1,39 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
-import { verifyPassword, signToken } from '@/lib/auth';
+import { verifyPassword, signToken, ensureMasterAdmin } from '@/lib/auth';
 
 export const dynamic = 'force-dynamic';
 
 export async function POST(req: Request) {
   try {
-    const { email, password } = await req.json();
+    // Ensure master admin exists in database on startup/login attempt
+    await ensureMasterAdmin();
 
-    if (!email || !password) {
+    const body = await req.json();
+    const identifier = (body.identifier || body.email || '').trim();
+    const password = body.password || '';
+
+    if (!identifier || !password) {
       return NextResponse.json(
-        { error: 'Email and password are required.' },
+        { error: 'Email / Registration ID and password are required.' },
         { status: 400 }
       );
     }
 
-    const user = await prisma.user.findUnique({
-      where: { email: email.toLowerCase().trim() },
-      include: { teacherProfile: true },
+    // Lookup user by either email or registrationId
+    const user = await prisma.user.findFirst({
+      where: {
+        OR: [
+          { email: identifier.toLowerCase() },
+          { registrationId: identifier },
+          { registrationId: identifier.toUpperCase() },
+        ],
+      },
     });
 
     if (!user) {
       return NextResponse.json(
-        { error: 'Invalid email or password. Please verify your credentials or register.' },
+        { error: 'Invalid credentials. User record not found.' },
         { status: 401 }
       );
     }
@@ -39,39 +50,31 @@ export async function POST(req: Request) {
       id: user.id,
       email: user.email,
       name: user.name,
-      role: user.role as 'ADMIN' | 'TEACHER' | 'STUDENT',
-      teacherProfileId: user.teacherProfile?.id,
+      role: user.role as 'ADMIN' | 'TRAINER' | 'STUDENT',
+      registrationId: user.registrationId,
     };
 
     const token = signToken(sessionPayload);
 
     const response = NextResponse.json({
       success: true,
-      user: {
-        id: user.id,
-        email: user.email,
-        name: user.name,
-        role: user.role,
-        teacherProfileId: user.teacherProfile?.id,
-      },
+      user: sessionPayload,
     });
 
     response.cookies.set('wls_token', token, {
       httpOnly: true,
       secure: process.env.NODE_ENV === 'production',
       sameSite: 'lax',
-      maxAge: 60 * 60 * 24 * 7,
+      maxAge: 60 * 60 * 24 * 7, // 7 days
       path: '/',
     });
 
     return response;
   } catch (error: unknown) {
-    const errorMessage = error instanceof Error ? error.message : 'Database connection error';
-    console.error('Login error details:', error);
+    console.error('Login error:', error);
+    const msg = error instanceof Error ? error.message : 'Database error';
     return NextResponse.json(
-      {
-        error: `Authentication failed: ${errorMessage}. (Ensure database tables are pushed via 'npx prisma db push')`,
-      },
+      { error: `Authentication failed: ${msg}` },
       { status: 500 }
     );
   }

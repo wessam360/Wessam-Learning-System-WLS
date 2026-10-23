@@ -1,0 +1,129 @@
+import { NextResponse } from 'next/server';
+import { prisma } from '@/lib/prisma';
+import { getSession } from '@/lib/auth';
+
+export const dynamic = 'force-dynamic';
+
+export async function GET(req: Request) {
+  try {
+    const session = await getSession();
+    if (!session || (session.role !== 'TRAINER' && session.role !== 'ADMIN')) {
+      return NextResponse.json({ error: 'Unauthorized.' }, { status: 401 });
+    }
+
+    const { searchParams } = new URL(req.url);
+    const classId = searchParams.get('classId');
+
+    if (!classId) {
+      return NextResponse.json({ error: 'classId is required.' }, { status: 400 });
+    }
+
+    const quizzes = await prisma.quiz.findMany({
+      where: { classId },
+      include: {
+        questions: {
+          select: {
+            id: true,
+            questionText: true,
+            options: true,
+            correctOption: true,
+            marks: true,
+          },
+        },
+        attempts: {
+          include: {
+            student: { select: { id: true, name: true, registrationId: true } },
+          },
+          orderBy: { score: 'desc' },
+        },
+        _count: {
+          select: {
+            questions: true,
+            attempts: true,
+          },
+        },
+      },
+      orderBy: { openingTime: 'desc' },
+    });
+
+    return NextResponse.json({ success: true, quizzes });
+  } catch (error) {
+    console.error('Trainer get quizzes error:', error);
+    return NextResponse.json({ error: 'Failed to fetch quizzes.' }, { status: 500 });
+  }
+}
+
+export async function POST(req: Request) {
+  try {
+    const session = await getSession();
+    if (!session || (session.role !== 'TRAINER' && session.role !== 'ADMIN')) {
+      return NextResponse.json({ error: 'Unauthorized.' }, { status: 401 });
+    }
+
+    const body = await req.json();
+    const { classId, title, openingTime, closingTime, totalMarks, questions } = body;
+
+    if (!classId || !title || !openingTime || !closingTime || !Array.isArray(questions)) {
+      return NextResponse.json(
+        { error: 'classId, title, openingTime, closingTime, and questions array are required.' },
+        { status: 400 }
+      );
+    }
+
+    const openDate = new Date(openingTime);
+    const closeDate = new Date(closingTime);
+
+    if (isNaN(openDate.getTime()) || isNaN(closeDate.getTime())) {
+      return NextResponse.json({ error: 'Invalid opening or closing datetime.' }, { status: 400 });
+    }
+
+    if (closeDate <= openDate) {
+      return NextResponse.json({ error: 'Closing time must be after opening time.' }, { status: 400 });
+    }
+
+    if (questions.length === 0) {
+      return NextResponse.json({ error: 'Quiz must contain at least 1 question.' }, { status: 400 });
+    }
+
+    if (questions.length > 50) {
+      return NextResponse.json({ error: 'Quiz exceeds maximum limit of 50 questions.' }, { status: 400 });
+    }
+
+    // Prepare questions
+    const formattedQuestions = questions.map((q: any) => {
+      const optionsArray = Array.isArray(q.options) ? q.options : ['Option A', 'Option B', 'Option C', 'Option D'];
+      const correctIdx = typeof q.correctOption === 'number' ? q.correctOption : 0;
+      return {
+        questionText: q.questionText || 'Question text',
+        options: JSON.stringify(optionsArray),
+        correctOption: correctIdx,
+        marks: Number(q.marks) || 1,
+      };
+    });
+
+    const calculatedTotalMarks = totalMarks
+      ? Number(totalMarks)
+      : formattedQuestions.reduce((sum, q) => sum + q.marks, 0);
+
+    const quiz = await prisma.quiz.create({
+      data: {
+        classId,
+        title: title.trim(),
+        openingTime: openDate,
+        closingTime: closeDate,
+        totalMarks: calculatedTotalMarks,
+        questions: {
+          create: formattedQuestions,
+        },
+      },
+      include: {
+        questions: true,
+      },
+    });
+
+    return NextResponse.json({ success: true, quiz });
+  } catch (error) {
+    console.error('Trainer create quiz error:', error);
+    return NextResponse.json({ error: 'Failed to create quiz.' }, { status: 500 });
+  }
+}

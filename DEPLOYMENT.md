@@ -1,6 +1,6 @@
 # Wessam Learning System (WLS) - 1-Click Automated Vercel & Neon DB Deployment Guide
 
-This guide details how to make Vercel **automatically create database tables (`public.User`, `public.TeacherProfile`, etc.) and seed the Master Admin** during deployment with **ZERO manual database commands required**.
+This guide details how to make Vercel **automatically create all database tables and seed the Master Admin** during deployment with **ZERO manual database commands required**.
 
 ---
 
@@ -20,7 +20,7 @@ flowchart LR
 
 ```bash
 git add .
-git commit -m "Configure automated Vercel DB setup build command"
+git commit -m "Rebuild WLS enterprise platform with RBAC, Text-to-MCQ & Excel matrix"
 git push -u origin main
 ```
 
@@ -35,12 +35,13 @@ git push -u origin main
    - `ADMIN_PASSWORD`: `Sami@n78600`
    - `ADMIN_NAME`: `Wessam Aftab (Master Admin)`
 3. Under **Build & Development Settings**:
-   - Turn ON **Override Build Command** and paste:
+   - Turn ON **Override Build Command** and set:
      ```bash
      npx prisma db push --accept-data-loss && npx tsx prisma/seed.ts && npx prisma generate && next build
      ```
 4. Click **Deploy**.
 5. Once created, click the **Storage** tab in your Vercel Project Dashboard $\rightarrow$ Click **Create Database** $\rightarrow$ Select **Postgres (Neon)** $\rightarrow$ Select your `wls` project and click **Connect**.
+   *(Vercel will automatically inject `DATABASE_URL` and `POSTGRES_PRISMA_URL`)*.
 
 ---
 
@@ -50,8 +51,36 @@ In your Vercel Dashboard, go to **Deployments** $\rightarrow$ click **Redeploy**
 
 During this build, Vercel will automatically:
 1. Connect to Neon DB.
-2. Run `prisma db push` to create all PostgreSQL tables (`public.User`, `public.TeacherProfile`, `public.StudentProfile`, `public.ProjectSubmission`, `public.AcademicRecord`, `public.ProjectEvaluation`).
-3. Run `seed.ts` to create the Master Admin account (`wessamaftab@gmail.com` | `Sami@n78600`).
-4. Generate Prisma Client and build Next.js.
+2. Run `prisma db push` to create all 9 PostgreSQL tables:
+   - `users`
+   - `classes`
+   - `class_trainers`
+   - `class_students`
+   - `quizzes`
+   - `questions`
+   - `quiz_attempts`
+   - `assignments`
+   - `assignment_submissions`
+3. Run `prisma/seed.ts` to automatically create:
+   - Master Admin: `wessamaftab@gmail.com` | `Sami@n78600`
+   - Lead Trainer: `trainer@wls.edu` | `TrainerPass123!`
+   - 2 Academic Classes: `CS-101: Introduction to Computer Science` & `SE-202: Advanced Software Engineering`
+   - 3 Enrolled Students with standard credentials
+   - Active & Closed Quizzes with anti-leak questions and attempts
+   - Sample Assignment briefs and student submissions
+4. Compile the Next.js App Router with Turbopack and generate all static & dynamic routes.
 
-Your site is now 100% functional with Teacher Registration and Master Admin Login working out of the box!
+---
+
+## 🔑 Default Production Access Credentials
+
+| Role | Identifier / Email | Default Password | Access Portal |
+| :--- | :--- | :--- | :--- |
+| **Master Admin** | `wessamaftab@gmail.com` | `Sami@n78600` | `/admin/dashboard` |
+| **Lead Trainer** | `trainer@wls.edu` | `TrainerPass123!` | `/trainer/dashboard` |
+| **Student 1** | `REG-2026-001` or `ali@student.wls.edu` | `StudentPass123!` | `/student/dashboard` |
+| **Student 2** | `REG-2026-002` or `fatima@student.wls.edu` | `StudentPass123!` | `/student/dashboard` |
+| **Student 3** | `REG-2026-003` or `zain@student.wls.edu` | `StudentPass123!` | `/student/dashboard` |
+
+> [!NOTE]
+> All portal dashboards feature quick-fill demo buttons on the `/login` screen for instant testing.

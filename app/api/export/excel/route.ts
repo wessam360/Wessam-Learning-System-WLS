@@ -1,85 +1,117 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { getSession } from '@/lib/auth';
-import { generateExcelMarksheet, MarksheetRecord } from '@/lib/export-excel';
+import { generateClassEvaluationExcel, ExportStudentRow } from '@/lib/export-excel';
 
 export const dynamic = 'force-dynamic';
 
-export async function GET() {
+export async function GET(req: Request) {
   try {
     const session = await getSession();
-    if (!session || (session.role !== 'TEACHER' && session.role !== 'ADMIN')) {
+    if (!session || (session.role !== 'TRAINER' && session.role !== 'ADMIN')) {
       return NextResponse.json({ error: 'Unauthorized.' }, { status: 401 });
     }
 
-    let whereClause = {};
-    if (session.role === 'TEACHER') {
-      const tp = session.teacherProfileId
-        ? session.teacherProfileId
-        : (await prisma.teacherProfile.findUnique({ where: { userId: session.id } }))?.id;
-      if (tp) {
-        whereClause = { teacherId: tp };
+    const { searchParams } = new URL(req.url);
+    const classId = searchParams.get('classId');
+
+    if (!classId) {
+      return NextResponse.json({ error: 'classId is required.' }, { status: 400 });
+    }
+
+    // Role verification: If TRAINER, ensure assigned to this class
+    if (session.role === 'TRAINER') {
+      const assignment = await prisma.classTrainer.findUnique({
+        where: {
+          classId_trainerId: {
+            classId,
+            trainerId: session.id,
+          },
+        },
+      });
+
+      if (!assignment) {
+        return NextResponse.json(
+          { error: 'You are not assigned as an instructor to this class.' },
+          { status: 403 }
+        );
       }
     }
 
-    const submissions = await prisma.projectSubmission.findMany({
-      where: whereClause,
+    // Fetch class info
+    const classObj = await prisma.class.findUnique({
+      where: { id: classId },
       include: {
-        academicRecord: true,
-        evaluation: true,
+        trainers: {
+          include: {
+            trainer: { select: { name: true } },
+          },
+        },
+        quizzes: {
+          orderBy: { openingTime: 'asc' },
+          select: { id: true, title: true, totalMarks: true },
+        },
+        assignments: {
+          orderBy: { deadline: 'asc' },
+          select: { id: true, title: true, totalMarks: true },
+        },
+        students: {
+          include: {
+            student: {
+              select: {
+                id: true,
+                name: true,
+                registrationId: true,
+                email: true,
+                quizAttempts: true,
+                assignmentSubmissions: true,
+              },
+            },
+          },
+          orderBy: { student: { name: 'asc' } },
+        },
       },
-      orderBy: { studentIdCode: 'asc' },
     });
 
-    const records: MarksheetRecord[] = submissions.map((sub) => {
-      const ar = sub.academicRecord;
-      const ev = sub.evaluation;
+    if (!classObj) {
+      return NextResponse.json({ error: 'Class not found.' }, { status: 404 });
+    }
 
-      const participation = ar?.participation || 0;
-      const attendance = ar?.attendance || 0;
-      const quizzes = ar?.quizzes || 0;
-      const assignments = ar?.assignments || 0;
+    const trainerName =
+      classObj.trainers.map((t) => t.trainer.name).join(', ') || session.name;
 
-      const synopsisScore = ev?.synopsisScore || 0;
-      const uiUxScore = ev?.uiUxScore || 0;
-      const innovationScore = ev?.innovationScore || 0;
-      const reportingScore = ev?.reportingScore || 0;
-      const outcomesScore = ev?.outcomesScore || 0;
-      const groupScore = ev?.groupScore || 0;
-      const presentationScore = ev?.presentationScore || 0;
-      const totalScore = ev?.totalScore || 0;
+    const studentRows: ExportStudentRow[] = classObj.students.map((cs) => {
+      const student = cs.student;
 
-      const grandTotalScore =
-        participation + attendance + quizzes + assignments + totalScore;
+      const quizScores: Record<string, number | null> = {};
+      student.quizAttempts.forEach((attempt) => {
+        quizScores[attempt.quizId] = attempt.score;
+      });
+
+      const assignmentScores: Record<string, number | null> = {};
+      student.assignmentSubmissions.forEach((sub) => {
+        assignmentScores[sub.assignmentId] = sub.obtainedMarks;
+      });
 
       return {
-        studentIdCode: sub.studentIdCode,
-        studentName: sub.studentName,
-        course: sub.course,
-        schedule: sub.schedule,
-        gender: sub.gender,
-        projectName: sub.projectName,
-        projectUrl: sub.projectUrl,
-        portfolioUrl: sub.portfolioUrl,
-        participation,
-        attendance,
-        quizzes,
-        assignments,
-        synopsisScore,
-        uiUxScore,
-        innovationScore,
-        reportingScore,
-        outcomesScore,
-        groupScore,
-        presentationScore,
-        totalScore,
-        grandTotalScore,
-        status: sub.status,
+        name: student.name,
+        registrationId: student.registrationId,
+        email: student.email,
+        quizScores,
+        assignmentScores,
       };
     });
 
-    const excelBuffer = await generateExcelMarksheet(session.name, records);
-    const filename = `WLS_Consolidated_Results_${new Date().toISOString().split('T')[0]}.xlsx`;
+    const excelBuffer = await generateClassEvaluationExcel({
+      className: classObj.name,
+      trainerName,
+      quizzes: classObj.quizzes,
+      assignments: classObj.assignments,
+      students: studentRows,
+    });
+
+    const safeName = classObj.name.replace(/[^a-zA-Z0-9-]/g, '_');
+    const filename = `WLS_Class_${safeName}_Consolidated_Results.xlsx`;
 
     return new Response(new Uint8Array(excelBuffer), {
       headers: {
@@ -89,9 +121,9 @@ export async function GET() {
       },
     });
   } catch (error) {
-    console.error('Excel export error:', error);
+    console.error('Class evaluation Excel export error:', error);
     return NextResponse.json(
-      { error: 'Failed to generate Excel marksheet.' },
+      { error: 'Failed to generate consolidated class evaluation sheet.' },
       { status: 500 }
     );
   }

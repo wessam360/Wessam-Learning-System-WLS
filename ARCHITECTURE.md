@@ -8,51 +8,61 @@ This document provides a comprehensive technical overview of the file structure,
 
 ```text
 wls/
-├── app/                           # Next.js 14+ App Router Routes & Pages
+├── app/                                   # Next.js App Router (Turbopack)
 │   ├── admin/
-│   │   └── dashboard/page.tsx    # Master Admin Oversight Dashboard
-│   ├── api/                      # Backend API Route Handlers
+│   │   └── dashboard/page.tsx            # Master Admin: Classes, Trainers & Transactional CSV Ingestion
+│   ├── api/                              # Backend API Route Handlers
+│   │   ├── admin/
+│   │   │   ├── classes/route.ts          # GET/POST: Class management
+│   │   │   ├── classes/[id]/route.ts     # DELETE: Class removal
+│   │   │   ├── students/import-csv/route.ts # POST: Transactional bulk CSV student ingestion
+│   │   │   └── trainers/route.ts         # GET/POST: Trainer registration & class assignments
 │   │   ├── auth/
-│   │   │   ├── login/route.ts    # POST: User authentication & JWT cookie issue
-│   │   │   ├── logout/route.ts   # POST: Cookie session destruction
-│   │   │   ├── me/route.ts       # GET: Current session user profile
-│   │   │   └── register/route.ts # POST: Faculty registration
+│   │   │   ├── login/route.ts            # POST: Universal auth (email or reg ID) + auto Master Admin bootstrap
+│   │   │   ├── logout/route.ts           # POST: Cookie session destruction
+│   │   │   ├── me/route.ts               # GET: Current authenticated user session
+│   │   │   └── register/route.ts         # POST: Trainer registration
 │   │   ├── export/
-│   │   │   ├── docx/[id]/route.ts# GET: Stream Word (.docx) assessment report
-│   │   │   └── excel/route.ts    # GET: Stream Excel (.xlsx) consolidated marksheet
-│   │   ├── submissions/route.ts  # POST: Student project submission
-│   │   ├── teacher/
-│   │   │   ├── grade/route.ts    # POST: Inline metrics & rubric evaluation updates
-│   │   │   └── submissions/route.ts # GET: Data-isolated submissions list
-│   │   └── teachers/route.ts     # GET: Registered faculty dropdown list
-│   ├── login/page.tsx            # Portal Login page
-│   ├── register/page.tsx         # Teacher registration page
-│   ├── submit/page.tsx           # Student Project Submission Portal
+│   │   │   └── excel/route.ts            # GET: Stream consolidated class evaluation sheet (.xlsx)
+│   │   ├── student/
+│   │   │   ├── assignments/route.ts      # GET/POST: Student assignment listing & submission dropzone
+│   │   │   ├── classes/route.ts          # GET: Enrolled classes
+│   │   │   ├── quizzes/route.ts          # GET: Available quizzes (active/upcoming/closed)
+│   │   │   └── quizzes/[id]/
+│   │   │       ├── attempt/route.ts      # GET: Anti-leak question fetch; POST: Auto-grading & score calculation
+│   │   │       └── review/route.ts       # GET: Post-deadline exam review & answer key breakdown
+│   │   └── trainer/
+│   │       ├── assignments/route.ts      # GET/POST: Assignment brief management & submissions viewer
+│   │       ├── assignments/grade/route.ts# POST: Assignment grading & marks allocation
+│   │       ├── classes/route.ts          # GET: Assigned classes for active trainer
+│   │       └── quizzes/route.ts          # GET/POST: Text-to-MCQ quiz engine (up to 50 questions) & timer locks
+│   ├── login/page.tsx                    # Universal login portal with 1-click demo role switcher
+│   ├── register/page.tsx                 # Trainer registration portal
+│   ├── student/
+│   │   └── dashboard/page.tsx            # Student Portal: Timed exams, assignment uploads & performance analytics
+│   ├── trainer/
+│   │   └── dashboard/page.tsx            # Trainer Portal: Quiz engine, assignment grading & Excel export
 │   ├── teacher/
-│   │   └── dashboard/page.tsx    # Isolated Teacher Dashboard & Grading Panel
-│   ├── globals.css               # Global Tailwind CSS & Dark/Light design tokens
-│   ├── layout.tsx                # Root layout (ThemeProvider, Navbar, Footer)
-│   └── page.tsx                  # Home Landing Page
-├── components/                    # Reusable React UI Components
-│   ├── Footer.tsx                # Mandatory credit footer & LinkedIn profile link
-│   ├── Navbar.tsx                # Sticky navbar with mobile navigation drawer
-│   ├── StudentSubmissionForm.tsx # Student submission form with dynamic teacher dropdown
-│   ├── TeacherGradingModal.tsx   # 7-criterion rubric evaluation modal & Word download
-│   ├── TeacherInlineMetrics.tsx  # Inline attendance, participation, quiz & assignment inputs
-│   ├── ThemeProvider.tsx         # Dark/Light mode React Context provider
-│   └── ThemeToggle.tsx           # Dark/Light theme switcher button
-├── lib/                           # Utility Libraries & Service Layer
-│   ├── auth.ts                   # Bcrypt password hashing, JWT signing & verification
-│   ├── export-docx.ts            # Official rubric Word (.docx) document builder
-│   ├── export-excel.ts           # Consolidated marksheet Excel (.xlsx) workbook builder
-│   └── prisma.ts                 # PrismaClient singleton instance
-├── prisma/                       # Database Configuration & Migration Scripts
-│   ├── schema.prisma             # Relational Database Schema definition
-│   └── seed.ts                   # Seeder script for Master Admin & demo data
-├── .env                          # Local Environment Variables
-├── .env.example                  # Environment Variables Template
-├── DEPLOYMENT.md                 # Vercel & PostgreSQL Deployment Guide
-└── package.json                  # Dependencies & Script definitions
+│   │   └── dashboard/page.tsx            # Backwards-compatible route redirecting to /trainer/dashboard
+│   ├── globals.css                       # Global Tailwind CSS & Dark/Light design tokens
+│   ├── layout.tsx                        # Root layout (ThemeProvider, Navbar, Footer)
+│   └── page.tsx                          # Enterprise landing page featuring RBAC access portals
+├── components/                            # Reusable React UI Components
+│   ├── Footer.tsx                        # Mandatory creator credits & LinkedIn profile link
+│   ├── Navbar.tsx                        # Sticky navigation bar with role badges & mobile drawer
+│   ├── ThemeProvider.tsx                 # Dark/Light mode React Context provider
+│   └── ThemeToggle.tsx                   # Dark/Light theme switcher button
+├── lib/                                   # Utility Libraries & Service Layer
+│   ├── auth.ts                           # Bcrypt hashing, JWT tokens, RBAC guard & Master Admin seeder
+│   ├── export-excel.ts                   # Consolidated marksheet Excel (.xlsx) workbook builder (exceljs)
+│   └── prisma.ts                         # PrismaClient singleton instance with Neon DB auto-fallback
+├── prisma/                               # Database Configuration & Migration Scripts
+│   ├── schema.prisma                     # 9-model Relational Database Schema definition
+│   └── seed.ts                           # Seeder script for Master Admin, Trainers, Classes, Students, Quizzes
+├── .env                                  # Local Environment Variables
+├── .env.example                          # Environment Variables Template
+├── DEPLOYMENT.md                         # Vercel & Neon DB 1-Click Deployment Guide
+└── package.json                          # Dependencies & build scripts
 ```
 
 ---
@@ -60,16 +70,17 @@ wls/
 ## 2. Database & Data Storage
 
 - **ORM**: Prisma ORM v5.22.0
-- **Database Engine**:
-  - **Development**: SQLite (`dev.db` located at `file:./dev.db` for zero-setup instant local running).
-  - **Production**: PostgreSQL (Neon DB / Supabase / Vercel Postgres ready via `provider = "postgresql"`).
-- **Core Entities & Relations**:
-  - `User`: Base user identity (`ADMIN`, `TEACHER`, `STUDENT`) with hashed password credentials.
-  - `TeacherProfile`: Linked 1-to-1 with `User` for faculty metrics (department, designation).
-  - `StudentProfile`: Linked 1-to-1 with `User` for enrolled students.
-  - `ProjectSubmission`: Student submission records (course, schedule, project link, portfolio link) assigned to a specific `TeacherProfile`.
-  - `AcademicRecord`: 1-to-1 relation with `ProjectSubmission` storing inline metrics (Participation: 10, Attendance: 10, Quizzes: 20, Assignments: 20).
-  - `ProjectEvaluation`: 1-to-1 relation with `ProjectSubmission` storing 7-criterion rubric scores (Total 100 marks) and evaluator feedback.
+- **Database Engine**: PostgreSQL (Neon DB / Supabase / Vercel Postgres compatible via `provider = "postgresql"`).
+- **Core Models (9 Relational Entities)**:
+  1. `User`: Core identity for `ADMIN`, `TRAINER`, and `STUDENT` (`id`, `role`, `registrationId`, `name`, `email`, `phoneNumber`, `passwordHash`).
+  2. `Class`: Academic classes / batches (`id`, `name`, `createdAt`).
+  3. `ClassTrainer`: Junction table mapping trainers to classes (`classId`, `trainerId`).
+  4. `ClassStudent`: Junction table mapping enrolled students to classes (`classId`, `studentId`).
+  5. `Quiz`: Quiz metadata and dynamic schedules (`id`, `classId`, `title`, `openingTime`, `closingTime`, `totalMarks`).
+  6. `Question`: Individual quiz questions and options (`id`, `quizId`, `questionText`, `options` [JSON array], `correctOption`).
+  7. `QuizAttempt`: Student submissions and automated grading results (`id`, `quizId`, `studentId`, `answers` [JSON], `score`, `submittedAt`).
+  8. `Assignment`: Assignment briefs and deadlines (`id`, `classId`, `title`, `description`, `fileUrl`, `deadline`, `totalMarks`).
+  9. `AssignmentSubmission`: Student file uploads and instructor grading (`id`, `assignmentId`, `studentId`, `fileUrl`, `obtainedMarks`, `feedback`).
 
 ---
 
@@ -79,71 +90,39 @@ wls/
 sequenceDiagram
     autonumber
     actor Student
-    actor Teacher
+    actor Trainer
     actor Admin
     participant Frontend as Next.js App Router
     participant API as Server API Routes
-    participant Auth as Auth & Middleware (JWT)
-    participant DB as Prisma (SQLite/PostgreSQL)
-    participant Export as Document Generators
+    participant Auth as Auth & RBAC Middleware
+    participant DB as Prisma (PostgreSQL / Neon)
+    participant Excel as Excel Engine (exceljs)
 
-    %% Student Workflow
-    Student->>Frontend: Access /submit Portal
-    Frontend->>API: GET /api/teachers
-    API->>DB: Query registered faculty
-    DB-->>Frontend: Return list of teachers for dropdown
-    Student->>Frontend: Fill course, schedule, project & portfolio URLs
-    Frontend->>API: POST /api/submissions
-    API->>DB: Create ProjectSubmission & AcademicRecord
-    DB-->>Student: Return submission confirmation
+    %% Admin CSV Import Workflow
+    Admin->>Frontend: Upload student CSV at /admin/dashboard
+    Frontend->>API: POST /api/admin/students/import-csv
+    API->>Auth: Verify Admin JWT
+    API->>DB: prisma.$transaction (BEGIN/COMMIT/ROLLBACK)
+    DB-->>API: All students inserted / updated
+    API-->>Frontend: Ingestion summary (count & errors)
 
-    %% Teacher Workflow
-    Teacher->>Frontend: Sign In at /login
-    Frontend->>API: POST /api/auth/login
-    API->>Auth: Verify bcrypt password & issue HTTP-only JWT cookie
-    Teacher->>Frontend: Access /teacher/dashboard
-    Frontend->>API: GET /api/teacher/submissions
-    API->>Auth: Validate JWT session & extract teacherProfileId
-    API->>DB: Query assigned submissions (Data Isolation)
-    DB-->>Frontend: Return teacher's assigned students
+    %% Trainer Quiz & Excel Workflow
+    Trainer->>Frontend: Paste text-based MCQs (up to 50) at /trainer/dashboard
+    Frontend->>API: POST /api/trainer/quizzes (with opening/closing locks)
+    API->>DB: Insert Quiz & Questions
+    Trainer->>Frontend: Click "Export Class Matrix (.xlsx)"
+    Frontend->>API: GET /api/export/excel?classId=xxx
+    API->>DB: Aggregate all Quizzes, Assignments, Attempts & Submissions
+    API->>Excel: Generate styled .xlsx matrix with percentages & letter grades
+    Excel-->>Frontend: Stream file download
 
-    Teacher->>Frontend: Input Inline Metrics (Attendance, Quizzes, Assignments)
-    Frontend->>API: POST /api/teacher/grade (type: INLINE_METRICS)
-    API->>DB: Upsert AcademicRecord
-
-    Teacher->>Frontend: Open Rubric Evaluation Modal & Submit Scores
-    Frontend->>API: POST /api/teacher/grade (type: RUBRIC_EVALUATION)
-    API->>DB: Upsert ProjectEvaluation & set status = EVALUATED
-
-    Teacher->>Frontend: Click "Export Word Report (.docx)"
-    Frontend->>API: GET /api/export/docx/[id]
-    API->>Export: Generate Word document via docx library
-    Export-->>Teacher: Stream .docx binary file
-
-    Teacher->>Frontend: Click "Download Excel Sheet (.xlsx)"
-    Frontend->>API: GET /api/export/excel
-    API->>Export: Generate Excel workbook via exceljs
-    Export-->>Teacher: Stream .xlsx binary file
-
-    %% Admin Workflow
-    Admin->>Frontend: Sign In at /login (ADMIN role)
-    Frontend->>API: GET /api/teacher/submissions
-    API->>Auth: Validate ADMIN role
-    API->>DB: Query ALL academy submissions & evaluations
-    DB-->>Admin: Render Master Oversight Dashboard
+    %% Student Exam Workflow
+    Student->>Frontend: Enter /student/dashboard
+    Frontend->>API: GET /api/student/quizzes/[id]/attempt
+    Note over API,DB: Strips correctOption to prevent network inspection
+    API-->>Frontend: Return sanitized questions & deadline
+    Student->>Frontend: Submit answers before countdown closes
+    Frontend->>API: POST /api/student/quizzes/[id]/attempt
+    API->>DB: Calculate score & record QuizAttempt
+    DB-->>Frontend: Return immediate marks obtained
 ```
-
----
-
-## 4. Key Architectural Design Decisions
-
-1. **Teacher Data Isolation**:
-   - In `app/api/teacher/submissions/route.ts`, queries filter submissions strictly by `teacherId: session.teacherProfileId` when the caller has role `TEACHER`. Admin callers bypass this filter to view system-wide data.
-
-2. **Decoupled Document Generation**:
-   - `lib/export-docx.ts` uses `docx` to create structured OpenXML tables matching the 7 rubric criteria without needing headless browsers.
-   - `lib/export-excel.ts` uses `exceljs` to generate styled worksheets with formulas, auto-column widths, cell borders, and custom header fills.
-
-3. **Dual Theme Tokens**:
-   - `app/globals.css` uses CSS variable custom tokens (`--background`, `--foreground`, `--card-bg`, `--card-border`, `--heading-color`).
-   - Dark theme defaults to true `#000000` background with `#3b82f6` blue headings and `#ffffff` body text per specification.
