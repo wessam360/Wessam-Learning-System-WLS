@@ -68,6 +68,10 @@ export default function TrainerDashboardPage() {
   const [quizTextPrompt, setQuizTextPrompt] = useState('');
   const [parsedQuestions, setParsedQuestions] = useState<ParsedQuestion[]>([]);
   const [creatingQuiz, setCreatingQuiz] = useState(false);
+  const [marksPerQuestion, setMarksPerQuestion] = useState(1);
+  const [parseError, setParseError] = useState<string | null>(null);
+  // Which parsed question is expanded in preview
+  const [expandedQ, setExpandedQ] = useState<number | null>(null);
 
   // Assignments State
   const [assignments, setAssignments] = useState<any[]>([]);
@@ -155,49 +159,96 @@ export default function TrainerDashboardPage() {
     }
   }, [selectedClassId]);
 
-  // Automated Text-to-MCQ Parser
-  const parseRawTextToQuestions = (text: string): ParsedQuestion[] => {
-    if (!text.trim()) return [];
-    const questions: ParsedQuestion[] = [];
-    const blocks = text.split(/\n\s*\n/).filter((b) => b.trim().length > 0);
+  // ─── Robust Text-to-MCQ Parser ────────────────────────────────────────────
+  // Supported formats (any mix):
+  //  • "1. Question text" / "1) ..." / "Q1. ..." / "Q1) ..."
+  //  • Options: "A. ..." / "A) ..." / "a. ..." / "A- ..."
+  //  • Answer key: "Answer: A" / "Ans: B" / "Correct: C" / "Key: D"
+  //    OR inline in question: "(Answer: A)" at end
+  //  • Blank lines between questions are OPTIONAL
+  const parseRawTextToQuestions = (raw: string): ParsedQuestion[] => {
+    if (!raw.trim()) return [];
 
-    for (const block of blocks) {
-      const lines = block.split('\n').map((l) => l.trim()).filter(Boolean);
-      if (lines.length < 3) continue;
+    // Normalize line endings
+    const lines = raw.replace(/\r\n/g, '\n').replace(/\r/g, '\n').split('\n');
+    const results: ParsedQuestion[] = [];
 
-      let qText = '';
-      const options: string[] = [];
-      let correctOpt = 0;
+    let qText = '';
+    const opts: string[] = [];
+    let correct = 0;
+    let hasAnswer = false;
 
-      for (const line of lines) {
-        if (/^(Q\d*[:.]?|\d+[:.]?)/i.test(line)) {
-          qText = line.replace(/^(Q\d*[:.]?|\d+[:.]?)/i, '').trim();
-        } else if (/^[A-D][).:]/i.test(line)) {
-          options.push(line.replace(/^[A-D][).:]/i, '').trim());
-        } else if (/^(Answer|Correct)[:.]?\s*([A-D]|\d+)/i.test(line)) {
-          const match = line.match(/^(Answer|Correct)[:.]?\s*([A-D]|\d+)/i);
-          if (match) {
-            const val = match[2].toUpperCase();
-            if (val === 'A' || val === '1') correctOpt = 0;
-            else if (val === 'B' || val === '2') correctOpt = 1;
-            else if (val === 'C' || val === '3') correctOpt = 2;
-            else if (val === 'D' || val === '4') correctOpt = 3;
-          }
-        } else if (!qText) {
-          qText = line;
-        }
-      }
-
-      if (qText && options.length >= 2) {
-        questions.push({
-          questionText: qText,
-          options,
-          correctOption: correctOpt,
+    const flush = () => {
+      if (qText && opts.length >= 2) {
+        results.push({
+          questionText: qText.trim(),
+          options: opts.slice(),
+          correctOption: correct,
           marks: 1,
         });
       }
+      qText = '';
+      opts.length = 0;
+      correct = 0;
+      hasAnswer = false;
+    };
+
+    const optionLetterToIdx = (letter: string): number => {
+      const l = letter.toUpperCase();
+      if (l === 'A' || l === '1') return 0;
+      if (l === 'B' || l === '2') return 1;
+      if (l === 'C' || l === '3') return 2;
+      if (l === 'D' || l === '4') return 3;
+      return 0;
+    };
+
+    for (let i = 0; i < lines.length; i++) {
+      const raw = lines[i];
+      const line = raw.trim();
+      if (!line) continue; // skip blank lines between blocks
+
+      // --- Answer key line ---
+      const ansMatch = line.match(/^(?:answer|ans|correct(?:\s+answer)?|key)\s*[:.)]?\s*([A-Da-d1-4])\b/i);
+      if (ansMatch) {
+        correct = optionLetterToIdx(ansMatch[1]);
+        hasAnswer = true;
+        continue;
+      }
+
+      // --- Option line: A) / A. / A- / (A) ---
+      const optMatch = line.match(/^[(\[]?\s*([A-Da-d])\s*[).\-\]]\s+(.+)/);
+      if (optMatch) {
+        opts.push(optMatch[2].trim());
+        continue;
+      }
+
+      // --- Question line: 1. / 1) / Q1. / Q1) / Q. ---
+      const qMatch = line.match(/^(?:Q\s*\.?\s*\d*\s*[.):]?\s*|\d+\s*[.):\-]\s*|Q\d+\s*[.):\-]\s*)/i);
+      if (qMatch) {
+        // Start of new question — flush previous
+        if (qText) flush();
+        // Strip leading numbering
+        let text = line.replace(/^(?:Q\s*\.?\s*\d*\s*[.):]?\s*|\d+\s*[.):\-]\s*|Q\d+\s*[.):\-]\s*)/i, '').trim();
+        // Check for inline answer marker at end e.g. "(Answer: A)"
+        const inlineAns = text.match(/\(?(?:answer|ans|correct|key)\s*[:.]\s*([A-Da-d1-4])\)?$/i);
+        if (inlineAns) {
+          correct = optionLetterToIdx(inlineAns[1]);
+          hasAnswer = true;
+          text = text.replace(/\(?(?:answer|ans|correct|key)\s*[:.]\s*[A-Da-d1-4]\)?/i, '').trim();
+        }
+        qText = text;
+        continue;
+      }
+
+      // --- Continuation of previous question text (if no qText yet, treat as qText) ---
+      if (!qText) {
+        qText = line;
+      }
     }
-    return questions.slice(0, 50);
+    // Flush last question
+    flush();
+
+    return results.slice(0, 50);
   };
 
   const handleTextPromptChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
