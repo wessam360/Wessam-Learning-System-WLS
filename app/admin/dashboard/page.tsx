@@ -26,6 +26,7 @@ import {
   LogOut,
   ChevronRight,
   UserX,
+  FileText,
 } from 'lucide-react';
 
 interface ClassItem {
@@ -73,10 +74,12 @@ export default function AdminDashboardPage() {
   const [deletingTrainerId, setDeletingTrainerId] = useState<string | null>(null);
   const [deletingClassId, setDeletingClassId] = useState<string | null>(null);
 
-  // CSV
+  // CSV / Excel Import
+  const [importMode, setImportMode] = useState<'paste' | 'file'>('file');
   const [targetClassId, setTargetClassId] = useState('');
   const [csvContent, setCsvContent] = useState('');
   const [csvFileName, setCsvFileName] = useState('');
+  const [excelFile, setExcelFile] = useState<File | null>(null);
   const [importingCsv, setImportingCsv] = useState(false);
   const [importResult, setImportResult] = useState<any | null>(null);
 
@@ -265,17 +268,33 @@ export default function AdminDashboardPage() {
     const file = e.target.files?.[0];
     if (!file) return;
     setCsvFileName(file.name);
-    const reader = new FileReader();
-    reader.onload = (event) => {
-      setCsvContent((event.target?.result as string) || '');
-    };
-    reader.readAsText(file);
+    const isExcel = file.name.endsWith('.xlsx') || file.name.endsWith('.xls');
+    if (isExcel) {
+      // Excel files are sent as binary — store the File object
+      setExcelFile(file);
+      setCsvContent('__excel__'); // sentinel so submit button enables
+    } else {
+      setExcelFile(null);
+      const reader = new FileReader();
+      reader.onload = (event) => {
+        setCsvContent((event.target?.result as string) || '');
+      };
+      reader.readAsText(file);
+    }
   };
 
   const handleImportCsv = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!targetClassId || !csvContent.trim()) {
-      setError('Please select a class and provide a CSV file.');
+    if (!targetClassId) {
+      setError('Please select a target class.');
+      return;
+    }
+    if (importMode === 'paste' && !csvContent.trim()) {
+      setError('Please paste CSV data into the text area.');
+      return;
+    }
+    if (importMode === 'file' && !csvFileName) {
+      setError('Please select a CSV or Excel file.');
       return;
     }
     setImportingCsv(true);
@@ -283,17 +302,37 @@ export default function AdminDashboardPage() {
     setSuccess(null);
     setImportResult(null);
     try {
-      const res = await fetch('/api/admin/students/import-csv', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ classId: targetClassId, csvData: csvContent }),
-      });
+      let res: Response;
+
+      if (importMode === 'paste') {
+        // Send as JSON with pasted CSV text
+        res = await fetch('/api/admin/students/import-csv', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ classId: targetClassId, csvContent }),
+        });
+      } else if (excelFile) {
+        // Send Excel file as multipart
+        const form = new FormData();
+        form.append('classId', targetClassId);
+        form.append('file', excelFile);
+        res = await fetch('/api/admin/students/import-csv', { method: 'POST', body: form });
+      } else {
+        // Send CSV file as multipart
+        const blob = new Blob([csvContent], { type: 'text/csv' });
+        const form = new FormData();
+        form.append('classId', targetClassId);
+        form.append('file', blob, csvFileName || 'students.csv');
+        res = await fetch('/api/admin/students/import-csv', { method: 'POST', body: form });
+      }
+
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'CSV Ingestion failed');
+      if (!res.ok) throw new Error(data.error || 'Import failed');
       setImportResult(data);
-      setSuccess(`Imported ${data.importedCount} students successfully.`);
+      setSuccess(`✓ ${data.count} students imported successfully into the selected class.`);
       setCsvContent('');
       setCsvFileName('');
+      setExcelFile(null);
       fetchData();
     } catch (err: any) {
       setError(err.message);
@@ -984,26 +1023,27 @@ export default function AdminDashboardPage() {
           </div>
         )}
 
-        {/* TAB 4: CSV IMPORT */}
+        {/* TAB 4: CSV / EXCEL IMPORT */}
         {activeTab === 'CSV_IMPORT' && (
           <div className="space-y-6 sm:space-y-8">
             <div className="wls-card p-6 sm:p-8 space-y-6 max-w-3xl mx-auto">
               <div>
                 <h3 className="text-base font-bold text-[var(--foreground)] flex items-center gap-2">
-                  <Upload className="w-5 h-5 text-emerald-500" /> Transactional Bulk Student Ingestion
+                  <Upload className="w-5 h-5 text-emerald-500" /> Bulk Student Ingestion
                 </h3>
                 <p className="text-xs text-[var(--muted-text)] mt-1">
-                  Upload a class CSV file for mass student account creation and atomic batch enrollment.
+                  Import students via CSV or Excel file, or paste data directly. Uses atomic DB transactions.
                 </p>
               </div>
 
-              {/* Compulsory Format Notice */}
+              {/* Format Notice + Template Download */}
               <div className="p-4 rounded-xl bg-[var(--table-header)] border border-[var(--card-border)] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div className="space-y-1">
-                  <span className="text-xs font-bold text-[var(--foreground)]">Compulsory CSV Headers:</span>
+                  <span className="text-xs font-bold text-[var(--foreground)]">Required Columns:</span>
                   <p className="text-xs font-mono text-blue-500 font-semibold">
-                    registration_id,student_name,phone_number,password
+                    registration_id, student_name, phone_number, password
                   </p>
+                  <p className="text-[11px] text-[var(--muted-text)]">Supports .xlsx, .xls, and .csv files or paste raw CSV text</p>
                 </div>
                 <button
                   type="button"
@@ -1011,20 +1051,47 @@ export default function AdminDashboardPage() {
                   className="wls-btn-secondary py-2 px-3.5 text-xs font-semibold shrink-0"
                 >
                   <Download className="w-3.5 h-3.5 text-blue-500" />
-                  Sample Template
+                  Sample CSV Template
+                </button>
+              </div>
+
+              {/* Mode Toggle */}
+              <div className="flex rounded-xl overflow-hidden border border-[var(--card-border)] text-xs font-semibold">
+                <button
+                  type="button"
+                  onClick={() => { setImportMode('file'); setCsvContent(''); setCsvFileName(''); setExcelFile(null); }}
+                  className={`flex-1 py-2.5 flex items-center justify-center gap-1.5 transition-colors ${
+                    importMode === 'file'
+                      ? 'bg-blue-600 text-white'
+                      : 'bg-[var(--card-bg)] text-[var(--muted-text)] hover:bg-[var(--table-header)]'
+                  }`}
+                >
+                  <Upload className="w-3.5 h-3.5" /> Upload File (.xlsx / .csv)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => { setImportMode('paste'); setCsvContent(''); setCsvFileName(''); setExcelFile(null); }}
+                  className={`flex-1 py-2.5 flex items-center justify-center gap-1.5 transition-colors border-l border-[var(--card-border)] ${
+                    importMode === 'paste'
+                      ? 'bg-blue-600 text-white'
+                      : 'bg-[var(--card-bg)] text-[var(--muted-text)] hover:bg-[var(--table-header)]'
+                  }`}
+                >
+                  <FileText className="w-3.5 h-3.5" /> Paste CSV Data
                 </button>
               </div>
 
               <form onSubmit={handleImportCsv} className="space-y-4">
+                {/* Target Class */}
                 <div>
-                  <label className="text-xs font-semibold text-[var(--foreground)]">Target Academic Class</label>
+                  <label className="text-xs font-semibold text-[var(--foreground)]">Target Class</label>
                   <select
                     value={targetClassId}
                     onChange={(e) => setTargetClassId(e.target.value)}
                     className="wls-input w-full mt-1.5 text-xs cursor-pointer"
                     required
                   >
-                    <option value="">-- Choose Class to Enroll Students Into --</option>
+                    <option value="">-- Select Class to Enroll Students Into --</option>
                     {classes.map((c) => (
                       <option key={c.id} value={c.id}>
                         {c.name}
@@ -1033,29 +1100,58 @@ export default function AdminDashboardPage() {
                   </select>
                 </div>
 
-                {/* File Dropzone */}
-                <div>
-                  <label className="text-xs font-semibold text-[var(--foreground)]">Select CSV File</label>
-                  <label className="mt-1.5 flex flex-col items-center justify-center border-2 border-dashed border-[var(--card-border)] hover:border-blue-500/50 rounded-2xl p-8 cursor-pointer transition-colors bg-[var(--table-row-hover)]">
-                    <Upload className="w-9 h-9 text-[var(--muted-text)] mb-2" />
-                    <span className="text-xs font-semibold text-[var(--foreground)]">
-                      {csvFileName ? csvFileName : 'Click to select CSV file'}
-                    </span>
-                    <span className="text-[11px] text-[var(--muted-text)] mt-1">
-                      Accepts standard UTF-8 .csv files
-                    </span>
-                    <input
-                      type="file"
-                      accept=".csv,text/csv"
-                      onChange={handleCsvFileUpload}
-                      className="hidden"
+                {/* FILE MODE */}
+                {importMode === 'file' && (
+                  <div>
+                    <label className="text-xs font-semibold text-[var(--foreground)]">
+                      Select Excel or CSV File
+                    </label>
+                    <label className="mt-1.5 flex flex-col items-center justify-center border-2 border-dashed border-[var(--card-border)] hover:border-blue-500/60 rounded-2xl p-8 cursor-pointer transition-colors bg-[var(--table-row-hover)]">
+                      <Upload className="w-9 h-9 text-[var(--muted-text)] mb-2" />
+                      <span className="text-xs font-semibold text-[var(--foreground)]">
+                        {csvFileName || 'Click to select file'}
+                      </span>
+                      <span className="text-[11px] text-[var(--muted-text)] mt-1">
+                        Accepts .xlsx, .xls, .csv
+                      </span>
+                      <input
+                        type="file"
+                        accept=".csv,.xlsx,.xls,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                        onChange={handleCsvFileUpload}
+                        className="hidden"
+                      />
+                    </label>
+                  </div>
+                )}
+
+                {/* PASTE MODE */}
+                {importMode === 'paste' && (
+                  <div>
+                    <label className="text-xs font-semibold text-[var(--foreground)]">
+                      Paste CSV Data
+                    </label>
+                    <textarea
+                      value={csvContent}
+                      onChange={(e) => setCsvContent(e.target.value)}
+                      placeholder={`registration_id,student_name,phone_number,password\nREG-2026-001,Ali Hassan,+923001234567,student123\nREG-2026-002,Fatima Zahra,+923007654321,student123`}
+                      rows={8}
+                      className="wls-input w-full mt-1.5 font-mono text-[11px] resize-y leading-relaxed"
+                      spellCheck={false}
                     />
-                  </label>
-                </div>
+                    <p className="text-[11px] text-[var(--muted-text)] mt-1">
+                      First row must be the header. Each subsequent row is one student.
+                    </p>
+                  </div>
+                )}
 
                 <button
                   type="submit"
-                  disabled={importingCsv || !csvContent.trim() || !targetClassId}
+                  disabled={
+                    importingCsv ||
+                    !targetClassId ||
+                    (importMode === 'paste' && !csvContent.trim()) ||
+                    (importMode === 'file' && !csvFileName)
+                  }
                   className="wls-btn-primary w-full py-3 text-xs font-semibold shadow-md"
                 >
                   {importingCsv ? (
@@ -1064,7 +1160,7 @@ export default function AdminDashboardPage() {
                     </>
                   ) : (
                     <>
-                      <Upload className="w-4 h-4" /> Start Ingestion (BEGIN/COMMIT)
+                      <Upload className="w-4 h-4" /> Start Bulk Import (BEGIN/COMMIT)
                     </>
                   )}
                 </button>
@@ -1074,12 +1170,12 @@ export default function AdminDashboardPage() {
               {importResult && (
                 <div className="pt-4 border-t border-[var(--card-border)] space-y-3">
                   <h4 className="text-xs font-bold text-emerald-500 flex items-center gap-1.5">
-                    <CheckCircle2 className="w-4 h-4" /> Ingestion Completed Successfully
+                    <CheckCircle2 className="w-4 h-4" /> Import Completed Successfully
                   </h4>
                   <div className="grid grid-cols-2 gap-3.5 text-xs">
                     <div className="p-3.5 rounded-xl bg-[var(--table-header)]">
-                      <span className="text-[var(--muted-text)]">Students Registered/Updated:</span>
-                      <div className="text-xl font-bold text-[var(--foreground)] mt-0.5">{importResult.importedCount}</div>
+                      <span className="text-[var(--muted-text)]">Students Registered / Updated:</span>
+                      <div className="text-xl font-bold text-[var(--foreground)] mt-0.5">{importResult.count}</div>
                     </div>
                     <div className="p-3.5 rounded-xl bg-[var(--table-header)]">
                       <span className="text-[var(--muted-text)]">Enrolled into Class:</span>
@@ -1088,6 +1184,7 @@ export default function AdminDashboardPage() {
                       </div>
                     </div>
                   </div>
+                  <p className="text-[11px] text-[var(--muted-text)]">{importResult.message}</p>
                 </div>
               )}
             </div>
