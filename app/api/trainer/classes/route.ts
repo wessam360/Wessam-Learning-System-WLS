@@ -35,6 +35,13 @@ export async function GET() {
             assignments: true,
           },
         },
+        students: {
+          include: {
+            student: {
+              select: { id: true, name: true, email: true, registrationId: true, phoneNumber: true },
+            },
+          },
+        },
       },
       orderBy: { createdAt: 'desc' },
     });

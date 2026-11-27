@@ -14,7 +14,6 @@ import {
   Upload,
   Award,
   ExternalLink,
-  BookOpen,
   CheckSquare,
   Eye,
   Timer,
@@ -24,7 +23,6 @@ import {
   LayoutDashboard,
   Menu,
   X,
-  FileSpreadsheet,
 } from 'lucide-react';
 
 interface QuizItem {
@@ -65,15 +63,6 @@ interface AssignmentItem {
 export default function StudentDashboardPage() {
   const router = useRouter();
   const [authChecked, setAuthChecked] = useState(false);
-  if (!authChecked) {
-    return (
-      <div className="flex items-center justify-center h-screen">
-        <Loader2 className="w-8 h-8 animate-spin" />
-      </div>
-    );
-  }
-
-
 
   // Guard: ensure user is authenticated before rendering dashboard
   useEffect(() => {
@@ -170,6 +159,14 @@ export default function StudentDashboardPage() {
     }, 1000);
     return () => clearInterval(interval);
   }, [activeExam, studentAnswers]);
+
+  if (!authChecked) {
+    return (
+      <div className="flex items-center justify-center h-screen">
+        <Loader2 className="w-8 h-8 animate-spin" />
+      </div>
+    );
+  }
 
   const handleStartExam = (quizId: string) => {
     router.push(`/student/exam/${quizId}`);
@@ -292,7 +289,7 @@ export default function StudentDashboardPage() {
     <div className="w-full min-h-[calc(100vh-4rem)] flex flex-col md:flex-row bg-[var(--background)]">
       {/* Sidebar Navigation */}
       <aside
-        className={`wls-sidebar fixed md:sticky top-16 z-30 h-[calc(100vh-4rem)] w-64 shrink-0 p-4 flex flex-col justify-between transition-transform duration-200 ${
+        className={`wls-sidebar fixed md:sticky top-16 z-30 h-[calc(100vh-4rem)] w-72 shrink-0 p-5 flex flex-col justify-between transition-transform duration-300 ease-in-out shadow-2xl md:shadow-none ${
           sidebarOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0'
         }`}
       >
@@ -330,7 +327,7 @@ export default function StudentDashboardPage() {
                   }}
                   className={`w-full flex items-center justify-between px-3 py-2.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
                     isActive
-                      ? 'bg-blue-50 dark:bg-blue-950/70 text-blue-600 dark:text-blue-400 border border-blue-200 dark:border-blue-800/80 shadow-sm'
+                      ? 'bg-blue-600 dark:bg-blue-950/70 text-white dark:text-blue-400 border border-blue-600 dark:border-blue-800/80 shadow-sm'
                       : 'text-[var(--muted-text)] hover:text-[var(--foreground)] hover:bg-[var(--card-border)]/50'
                   }`}
                 >
@@ -374,7 +371,7 @@ export default function StudentDashboardPage() {
       </aside>
 
       {/* Main Content Area */}
-      <main className="flex-1 min-w-0 p-4 sm:p-6 lg:p-8 space-y-6">
+      <main className="flex-1 min-w-0 p-5 sm:p-8 lg:p-10 space-y-6">
         {/* Top Header */}
         <div className="flex items-center justify-between pb-4 border-b border-[var(--card-border)]">
           <div className="flex items-center gap-3">
@@ -753,7 +750,7 @@ export default function StudentDashboardPage() {
                                   key={optIdx}
                                   className={`flex items-start gap-3 p-3 rounded-xl border text-xs cursor-pointer transition-all ${
                                     isSelected
-                                      ? 'bg-blue-50 dark:bg-blue-950/70 border-blue-500 text-blue-600 dark:text-blue-300 font-semibold shadow-sm'
+                                      ? 'bg-blue-600 dark:bg-blue-950/70 border-blue-600 text-white dark:text-blue-300 font-semibold shadow-sm'
                                       : 'border-[var(--card-border)] hover:bg-[var(--card-bg)] text-[var(--foreground)]'
                                   }`}
                                 >

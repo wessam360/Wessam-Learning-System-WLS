@@ -1,10 +1,7 @@
 import Link from 'next/link';
 import {
-  GraduationCap,
   UserCheck,
   ShieldCheck,
-  FileSpreadsheet,
-  CheckSquare,
   Sparkles,
   ArrowRight,
   Timer,
@@ -20,6 +17,12 @@ export default function HomePage() {
       {/* Hero Section */}
       <section className="text-center relative py-12 px-4 sm:px-8 lg:px-12 rounded-3xl bg-gradient-to-b from-blue-500/10 via-[var(--card-bg)] to-[var(--card-bg)] border border-[var(--card-border)] shadow-xl overflow-hidden">
         <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-80 sm:w-[500px] h-80 sm:h-[500px] bg-blue-500/10 rounded-full blur-3xl pointer-events-none" />
+
+        <img
+          src="/images.png"
+          alt="WLS Logo"
+          className="mx-auto mb-5 w-20 h-20 sm:w-24 sm:h-24 rounded-2xl object-cover shadow-lg shadow-blue-500/30"
+        />
 
         <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-blue-50 dark:bg-blue-950/80 border border-blue-200 dark:border-blue-700/80 text-blue-600 dark:text-blue-400 text-xs font-semibold mb-5 shadow-sm">
           <Sparkles className="w-3.5 h-3.5" />
@@ -42,9 +45,11 @@ export default function HomePage() {
             className="wls-card p-6 border border-[var(--card-border)] hover:border-emerald-500/70 group transition-all duration-300 relative overflow-hidden flex flex-col justify-between"
           >
             <div>
-              <div className="w-11 h-11 rounded-xl bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-center text-emerald-500 mb-4 group-hover:scale-110 transition-transform">
-                <GraduationCap className="w-5 h-5" />
-              </div>
+              <img
+                src="/images.png"
+                alt="Student Portal"
+                className="w-11 h-11 rounded-xl object-cover bg-emerald-500/10 border border-emerald-500/30 mb-4 group-hover:scale-110 transition-transform"
+              />
               <h3 className="text-base font-bold text-[var(--foreground)] group-hover:text-emerald-500 transition-colors flex items-center justify-between">
                 Student Examination Portal
                 <ArrowRight className="w-4 h-4 opacity-0 group-hover:opacity-100 group-hover:translate-x-1 transition-all" />

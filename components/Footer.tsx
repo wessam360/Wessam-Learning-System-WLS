@@ -17,9 +17,6 @@ export function Footer() {
         <div className="flex flex-col items-center md:items-start text-center md:text-left gap-1">
           <div className="flex items-center gap-2">
             <span className="font-bold text-base text-[var(--foreground)]">Wessam Learning System (WLS)</span>
-            <span className="text-[11px] font-semibold text-blue-500 px-2 py-0.5 rounded-full bg-blue-50 dark:bg-blue-950/60 border border-blue-200 dark:border-blue-800">
-              v1.0 Production
-            </span>
           </div>
           <p className="text-xs text-[var(--foreground)] font-medium">
             Developer & Educator: <span className="text-blue-500 font-semibold">Wessam Learning System (WLS)</span>
@@ -36,7 +33,7 @@ export function Footer() {
             href="https://www.linkedin.com/in/wessam-aftab/"
             target="_blank"
             rel="noopener noreferrer"
-            className="flex items-center gap-2 text-xs font-semibold px-4 py-2 rounded-lg bg-blue-50 dark:bg-blue-950/70 hover:bg-blue-100 dark:hover:bg-blue-900 border border-blue-200 dark:border-blue-800 text-blue-600 dark:text-blue-300 transition-all shadow-sm cursor-pointer group"
+            className="flex items-center gap-2 text-xs font-semibold px-4 py-2 rounded-lg bg-blue-600 dark:bg-blue-950/70 hover:bg-blue-700 dark:hover:bg-blue-900 border border-blue-600 dark:border-blue-800 text-white dark:text-blue-300 transition-all shadow-sm cursor-pointer group"
           >
             <svg
               className="w-4 h-4 text-blue-500 group-hover:scale-110 transition-transform fill-current"

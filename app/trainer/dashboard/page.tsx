@@ -1,11 +1,11 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import StudentDirectory from '@/components/StudentDirectory';
 import { useRouter } from 'next/navigation';
 import { FormattedContent } from '@/components/FormattedContent';
 import {
   UserCheck,
-  BookOpen,
   FileSpreadsheet,
   Plus,
   Clock,
@@ -17,17 +17,11 @@ import {
   Award,
   ExternalLink,
   Sparkles,
-  HelpCircle,
-  Eye,
-  CheckSquare,
   Users,
   LayoutDashboard,
   Download,
   Menu,
   X,
-  Calendar,
-  Layers,
-  ChevronRight,
   Upload,
 } from 'lucide-react';
 
@@ -47,14 +41,6 @@ interface ParsedQuestion {
 
 export default function TrainerDashboardPage() {
   const router = useRouter();
-  const [authChecked, setAuthChecked] = useState(false);
-  if (!authChecked) {
-    return (
-      <div className="flex items-center justify-center h-screen">
-        <Loader2 className="w-8 h-8 animate-spin" />
-      </div>
-    );
-  }
   const [authChecked, setAuthChecked] = useState(false);
 
   // Guard: ensure trainer is authenticated before rendering dashboard
@@ -82,7 +68,7 @@ export default function TrainerDashboardPage() {
   }, []);
   const [classes, setClasses] = useState<ClassItem[]>([]);
   const [selectedClassId, setSelectedClassId] = useState<string>('');
-  const [activeTab, setActiveTab] = useState<'OVERVIEW' | 'QUIZZES' | 'ASSIGNMENTS' | 'GRADEBOOK'>('OVERVIEW');
+  const [activeTab, setActiveTab] = useState<'OVERVIEW' | 'QUIZZES' | 'ASSIGNMENTS' | 'GRADEBOOK' | 'STUDENT_DIRECTORY'>('OVERVIEW');
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
   const [loading, setLoading] = useState(true);
@@ -314,12 +300,12 @@ export default function TrainerDashboardPage() {
 
   const handleCorrectOptionChange = (qIdx: number, optIdx: number) => {
     setParsedQuestions((prev) =>
-      prev.map((q, i) => i === qIdx ? { ...q, correctOption: optIdx } : q)
+      prev.map((q: any, i: number) => i === qIdx ? { ...q, correctOption: optIdx } : q)
     );
   };
 
   const handleRemoveQuestion = (qIdx: number) => {
-    setParsedQuestions((prev) => prev.filter((_, i) => i !== qIdx));
+    setParsedQuestions((prev: any[]) => prev.filter((_: any, i: number) => i !== qIdx));
   };
 
   const handleQuizExcelUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -392,11 +378,11 @@ export default function TrainerDashboardPage() {
     setCreatingQuiz(true);
     setError(null);
     try {
-      const questionsToSend = parsedQuestions.map((q) => ({
+      const questionsToSend = parsedQuestions.map((q: any) => ({
         ...q,
         marks: quizInputMode === 'excel' ? (q.marks || marksPerQuestion) : marksPerQuestion,
       }));
-      const poolMarks = questionsToSend.reduce((sum, q) => sum + Number(q.marks || 1), 0);
+      const poolMarks = questionsToSend.reduce((sum: number, q: any) => sum + Number(q.marks || 1), 0);
       const effectiveDraw = drawCount && drawCount < questionsToSend.length ? drawCount : null;
       const totalQuizMarks = effectiveDraw
         ? Math.round((poolMarks / questionsToSend.length) * effectiveDraw * 100) / 100
@@ -519,7 +505,7 @@ export default function TrainerDashboardPage() {
       const url = window.URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      const currentClass = classes.find((c) => c.id === selectedClassId);
+      const currentClass = classes.find((c: any) => c.id === selectedClassId);
       const safeName = currentClass ? currentClass.name.replace(/[^a-zA-Z0-9]/g, '_') : 'Class';
       a.download = `WLS_${safeName}_Evaluation_Matrix.xlsx`;
       document.body.appendChild(a);
@@ -533,13 +519,14 @@ export default function TrainerDashboardPage() {
     }
   };
 
-  const currentClass = classes.find((c) => c.id === selectedClassId);
+  const currentClass = classes.find((c: any) => c.id === selectedClassId);
 
   const navItems = [
     { id: 'OVERVIEW', label: 'Class Overview', icon: LayoutDashboard },
     { id: 'QUIZZES', label: 'Quiz Engine (MCQs)', icon: FileSpreadsheet, count: quizzes.length },
     { id: 'ASSIGNMENTS', label: 'Coursework & Grading', icon: FileText, count: assignments.length },
     { id: 'GRADEBOOK', label: 'Marksheet & Export', icon: Award },
+    { id: 'STUDENT_DIRECTORY', label: 'Student Directory', icon: Users },
   ];
 
   return (
@@ -592,7 +579,7 @@ export default function TrainerDashboardPage() {
                 {classes.length === 0 ? (
                   <option value="">No classes assigned</option>
                 ) : (
-                  classes.map((c) => (
+                  classes.map((c: any) => (
                     <option key={c.id} value={c.id}>
                       {c.name}
                     </option>
@@ -616,7 +603,7 @@ export default function TrainerDashboardPage() {
                   }}
                   className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
                     isActive
-                      ? 'bg-blue-50 dark:bg-blue-950/70 text-blue-600 dark:text-blue-400 border border-blue-200 dark:border-blue-800/80 shadow-sm'
+                      ? 'bg-blue-600 dark:bg-blue-950/70 text-white dark:text-blue-400 border border-blue-600 dark:border-blue-800/80 shadow-sm'
                       : 'text-[var(--muted-text)] hover:text-[var(--foreground)] hover:bg-[var(--card-border)]/40'
                   }`}
                 >
@@ -673,6 +660,7 @@ export default function TrainerDashboardPage() {
                 {activeTab === 'QUIZZES' && 'Automated Text-to-MCQ Quiz Engine'}
                 {activeTab === 'ASSIGNMENTS' && 'Coursework Briefs & Submissions'}
                 {activeTab === 'GRADEBOOK' && 'Consolidated Evaluation Marksheet'}
+                {activeTab === 'STUDENT_DIRECTORY' && 'Student Directory & Credentials'}
               </h1>
               <p className="text-xs text-[var(--muted-text)] mt-0.5">
                 Current Batch: <span className="text-[var(--foreground)] font-semibold">{currentClass ? currentClass.name : 'Select a class'}</span>
@@ -833,7 +821,7 @@ export default function TrainerDashboardPage() {
               </div>
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-                {quizzes.map((quiz) => {
+                {quizzes.map((quiz: any) => {
                   const now = new Date();
                   const open = new Date(quiz.openingTime);
                   const close = new Date(quiz.closingTime);
@@ -1172,7 +1160,7 @@ export default function TrainerDashboardPage() {
                           <span className="text-[11px] text-[var(--muted-text)]">Click option to change answer · X to remove</span>
                         </div>
                         <div className="max-h-72 overflow-y-auto divide-y divide-[var(--card-border)]">
-                          {parsedQuestions.map((pq, idx) => (
+                          {parsedQuestions.map((pq: any, idx: number) => (
                             <div key={idx} className="p-3.5 bg-[var(--card-bg)] text-xs">
                               <div className="flex items-start justify-between gap-2 mb-2">
                                 <span className="font-semibold text-blue-500 shrink-0">Q{idx + 1}.</span>
@@ -1189,7 +1177,7 @@ export default function TrainerDashboardPage() {
                                 </button>
                               </div>
                               <div className="grid grid-cols-1 sm:grid-cols-2 gap-1">
-                                {pq.options.map((opt, oIdx) => (
+                                {pq.options.map((opt: string, oIdx: number) => (
                                   <button
                                     key={oIdx}
                                     type="button"
@@ -1267,7 +1255,7 @@ export default function TrainerDashboardPage() {
               </div>
             ) : (
               <div className="space-y-5">
-                {assignments.map((asgn) => (
+                {assignments.map((asgn: any) => (
                   <div key={asgn.id} className="wls-card p-6 space-y-4">
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                       <div>
@@ -1611,7 +1599,19 @@ export default function TrainerDashboardPage() {
             </div>
           </div>
         )}
+        {activeTab === 'STUDENT_DIRECTORY' && (
+          <StudentDirectory
+            apiBase="/api/trainer"
+            classes={classes}
+          />
+        )}
       </main>
     </div>
   );
 }
+
+
+
+
+
+

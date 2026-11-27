@@ -4,7 +4,7 @@ import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, usePathname } from 'next/navigation';
 import { ThemeToggle } from './ThemeToggle';
-import { GraduationCap, LogOut, ShieldCheck, UserCheck, BookOpen, Home, LogIn, Menu, X, CheckSquare } from 'lucide-react';
+import { LogOut, ShieldCheck, UserCheck, Home, LogIn, Menu, X, CheckSquare } from 'lucide-react';
 
 interface UserSession {
   id: string;
@@ -54,9 +54,11 @@ export function Navbar() {
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
         {/* Brand Logo */}
         <Link href="/" className="flex items-center gap-3 group">
-          <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-blue-600 to-indigo-600 flex items-center justify-center text-white shadow-md shadow-blue-500/20 group-hover:scale-105 transition-transform duration-200">
-            <GraduationCap className="w-5 h-5" />
-          </div>
+          <img
+            src="/images.png"
+            alt="WLS Logo"
+            className="w-9 h-9 rounded-xl object-cover shadow-md shadow-blue-500/20 group-hover:scale-105 transition-transform duration-200"
+          />
           <div className="flex flex-col">
             <span className="font-bold text-sm sm:text-base tracking-tight text-[var(--foreground)] group-hover:text-blue-500 transition-colors">
               Wessam Learning System
@@ -138,14 +140,14 @@ export function Navbar() {
           {user ? (
             <div className="flex items-center gap-3">
               <div className="flex flex-col items-end text-xs">
-                <span className="font-semibold text-[var(--foreground)]">{user.name}</span>
-                <span className="text-blue-500 font-bold px-1.5 py-0.5 rounded bg-blue-50 dark:bg-blue-950/60 border border-blue-200 dark:border-blue-800 text-[10px]">
+                <span className="font-semibold text-var(--foreground)">{user.name}</span>
+                <span className=" font-bold px-1.5 py-0.5 rounded not-dark:text-black dark:text-white   text-[10px]">
                   {user.role} {user.registrationId ? `(${user.registrationId})` : ''}
                 </span>
               </div>
               <button
                 onClick={handleLogout}
-                className="flex items-center gap-1 text-xs font-semibold px-2.5 py-1.5 rounded-lg bg-red-50 dark:bg-red-950/40 hover:bg-red-100 dark:hover:bg-red-900/60 border border-red-200 dark:border-red-900/80 text-red-600 dark:text-red-300 transition-colors cursor-pointer"
+                className="flex items-center gap-1 text-xs font-semibold px-2.5 py-1.5 rounded-lg border-2 border-black dark:border-white hover:bg-red-600 cursor-pointer"
                 title="Log Out"
               >
                 <LogOut className="w-3.5 h-3.5" /> Logout
@@ -166,7 +168,7 @@ export function Navbar() {
           <ThemeToggle />
           <button
             onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-            className="p-2 rounded-lg bg-[var(--card-bg)] border border-[var(--card-border)] text-[var(--foreground)] focus:outline-none"
+            className="p-2 rounded-lg bg-(--card-bg) border border-(--card-border) text-(--foreground) focus:outline-none"
             aria-label="Toggle menu"
           >
             {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}

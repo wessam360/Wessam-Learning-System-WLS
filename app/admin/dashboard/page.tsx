@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import StudentDirectory from '@/components/StudentDirectory';
 import { useRouter } from 'next/navigation';
 import {
   ShieldCheck,
@@ -48,14 +49,6 @@ interface TrainerItem {
 export default function AdminDashboardPage() {
   const router = useRouter();
   const [authChecked, setAuthChecked] = useState(false);
-  if (!authChecked) {
-    return (
-      <div className="flex items-center justify-center h-screen">
-        <Loader2 className="w-8 h-8 animate-spin" />
-      </div>
-    );
-  }
-  const [authChecked, setAuthChecked] = useState(false);
 
   // Guard: ensure admin is authenticated before rendering dashboard
   useEffect(() => {
@@ -81,7 +74,7 @@ export default function AdminDashboardPage() {
     checkAuth();
   }, []);
 
-  const [activeTab, setActiveTab] = useState<'OVERVIEW' | 'CLASSES' | 'TRAINERS' | 'CSV_IMPORT'>('OVERVIEW');
+  const [activeTab, setActiveTab] = useState<'OVERVIEW' | 'CLASSES' | 'TRAINERS' | 'CSV_IMPORT' | 'STUDENT_DIRECTORY'>('OVERVIEW');
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [classes, setClasses] = useState<ClassItem[]>([]);
   const [trainers, setTrainers] = useState<TrainerItem[]>([]);
@@ -159,8 +152,8 @@ export default function AdminDashboardPage() {
     fetchData();
   }, []);
 
-  const totalStudentsCount = classes.reduce((acc, c) => acc + (c._count?.students || 0), 0);
-  const totalQuizzesCount = classes.reduce((acc, c) => acc + (c._count?.quizzes || 0), 0);
+  const totalStudentsCount = classes.reduce((acc: number, c: any) => acc + (c._count?.students || 0), 0);
+  const totalQuizzesCount = classes.reduce((acc: number, c: any) => acc + (c._count?.quizzes || 0), 0);
 
   const handleCreateClass = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -397,8 +390,9 @@ export default function AdminDashboardPage() {
     try {
       const res = await fetch(`/api/trainer/classes?classId=${classItem.id}`);
       const data = await res.json();
-      if (data.classes && data.classes[0]) {
-        setClassStudents(data.classes[0].students || []);
+      if (data.classes) {
+        const found = data.classes.find((c: any) => c.id === classItem.id);
+        setClassStudents(found?.students || []);
       }
     } catch {
       setClassStudents([]);
@@ -412,6 +406,7 @@ export default function AdminDashboardPage() {
     { id: 'CLASSES', label: 'Classes & Courses', icon: BookOpen, count: classes.length },
     { id: 'TRAINERS', label: 'Trainer Directory', icon: UserCheck, count: trainers.length },
     { id: 'CSV_IMPORT', label: 'Bulk Student Import', icon: Upload },
+    { id: 'STUDENT_DIRECTORY', label: 'Student Directory', icon: Users },
   ];
 
   return (
@@ -464,7 +459,7 @@ export default function AdminDashboardPage() {
                   }}
                   className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
                     isActive
-                      ? 'bg-blue-50 dark:bg-blue-950/70 text-blue-600 dark:text-blue-400 border border-blue-200 dark:border-blue-800/80 shadow-sm'
+                      ? 'bg-blue-600 dark:bg-blue-950/70 text-white dark:text-blue-400 border border-blue-600 dark:border-blue-800/80 shadow-sm'
                       : 'text-[var(--muted-text)] hover:text-[var(--foreground)] hover:bg-[var(--card-border)]/40'
                   }`}
                 >
@@ -521,6 +516,7 @@ export default function AdminDashboardPage() {
                 {activeTab === 'CLASSES' && 'Classes & Courses Management'}
                 {activeTab === 'TRAINERS' && 'Trainer Directory & Staffing'}
                 {activeTab === 'CSV_IMPORT' && 'Bulk Student Ingestion'}
+                {activeTab === 'STUDENT_DIRECTORY' && 'Student Directory & Credentials'}
               </h1>
               <p className="text-xs text-[var(--muted-text)] mt-0.5">
                 Wessam Learning System • Academy Operations Console
@@ -659,13 +655,13 @@ export default function AdminDashboardPage() {
                   <p className="text-xs text-[var(--muted-text)] py-8 text-center">No classes registered yet.</p>
                 ) : (
                   <div className="divide-y divide-[var(--card-border)]">
-                    {classes.slice(0, 5).map((c) => (
+                    {classes.slice(0, 5).map((c: any) => (
                       <div key={c.id} className="py-3.5 flex items-center justify-between gap-4">
                         <div className="min-w-0">
                           <div className="text-xs font-bold text-[var(--foreground)] truncate">{c.name}</div>
                           <div className="text-[11px] text-[var(--muted-text)] truncate mt-0.5">
                             {c.trainers.length > 0
-                              ? `Trainers: ${c.trainers.map((t) => t.trainer.name).join(', ')}`
+                              ? `Trainers: ${c.trainers.map((t: any) => t.trainer.name).join(', ')}`
                               : 'No trainer assigned'}
                           </div>
                         </div>
@@ -729,7 +725,7 @@ export default function AdminDashboardPage() {
 
             {/* Class Cards Grid */}
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-              {classes.map((c) => (
+              {classes.map((c: any) => (
                 <div key={c.id} className="wls-card p-6 flex flex-col justify-between space-y-5">
                   <div className="space-y-2">
                     <div className="flex items-start justify-between gap-3">
@@ -764,7 +760,7 @@ export default function AdminDashboardPage() {
                     <div className="flex items-center justify-between text-xs text-[var(--muted-text)]">
                       <span>Assigned Trainers</span>
                       <span className="font-medium text-[var(--foreground)] truncate max-w-[140px]">
-                        {c.trainers.length > 0 ? c.trainers.map((t) => t.trainer.name).join(', ') : 'None'}
+                        {c.trainers.length > 0 ? c.trainers.map((t: any) => t.trainer.name).join(', ') : 'None'}
                       </span>
                     </div>
                     <div className="pt-2 flex items-center gap-2">
@@ -795,7 +791,7 @@ export default function AdminDashboardPage() {
                     <div>
                       <h3 className="text-base font-bold text-[var(--foreground)]">Class Student Roster</h3>
                       <p className="text-xs text-[var(--muted-text)]">
-                        {classes.find((c) => c.id === selectedClassId)?.name}
+                        {classes.find((c: any) => c.id === selectedClassId)?.name}
                       </p>
                     </div>
                     <button
@@ -944,7 +940,7 @@ export default function AdminDashboardPage() {
                       required
                     >
                       <option value="">-- Choose Trainer --</option>
-                      {trainers.map((t) => (
+                      {trainers.map((t: any) => (
                         <option key={t.id} value={t.id}>
                           {t.name} ({t.email})
                         </option>
@@ -960,7 +956,7 @@ export default function AdminDashboardPage() {
                       required
                     >
                       <option value="">-- Choose Class --</option>
-                      {classes.map((c) => (
+                      {classes.map((c: any) => (
                         <option key={c.id} value={c.id}>
                           {c.name}
                         </option>
@@ -1002,7 +998,7 @@ export default function AdminDashboardPage() {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-[var(--card-border)]">
-                      {trainers.map((t) => (
+                      {trainers.map((t: any) => (
                         <tr key={t.id} className="hover:bg-[var(--table-row-hover)] transition-colors">
                           <td className="py-3.5 px-4 font-semibold text-[var(--foreground)]">{t.name}</td>
                           <td className="py-3.5 px-4 text-[var(--muted-text)]">
@@ -1014,10 +1010,10 @@ export default function AdminDashboardPage() {
                               {t.trainerClasses.length === 0 ? (
                                 <span className="text-[11px] text-[var(--muted-text)]">No classes</span>
                               ) : (
-                                t.trainerClasses.map((tc) => (
+                                t.trainerClasses.map((tc: any) => (
                                   <span
                                     key={tc.class.id}
-                                    className="inline-flex items-center gap-1 text-[10px] px-2.5 py-0.5 rounded-full bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 border border-blue-200 dark:border-blue-900"
+                                    className="inline-flex items-center gap-1 text-[10px] px-2.5 py-0.5 rounded-full bg-blue-600 dark:bg-blue-950/60 text-white dark:text-blue-400 border border-blue-600 dark:border-blue-900"
                                   >
                                     {tc.class.name}
                                     <button
@@ -1126,7 +1122,7 @@ export default function AdminDashboardPage() {
                     required
                   >
                     <option value="">-- Select Class to Enroll Students Into --</option>
-                    {classes.map((c) => (
+                    {classes.map((c: any) => (
                       <option key={c.id} value={c.id}>
                         {c.name}
                       </option>
@@ -1214,7 +1210,7 @@ export default function AdminDashboardPage() {
                     <div className="p-3.5 rounded-xl bg-[var(--table-header)]">
                       <span className="text-[var(--muted-text)]">Enrolled into Class:</span>
                       <div className="text-xl font-bold text-blue-500 mt-0.5 truncate">
-                        {classes.find((c) => c.id === targetClassId)?.name || 'Class Batch'}
+                        {classes.find((c: any) => c.id === targetClassId)?.name || 'Class Batch'}
                       </div>
                     </div>
                   </div>
@@ -1224,7 +1220,12 @@ export default function AdminDashboardPage() {
             </div>
           </div>
         )}
+        {activeTab === 'STUDENT_DIRECTORY' && (
+          <StudentDirectory apiBase="/api/admin" classes={classes} />
+        )}
       </main>
     </div>
   );
 }
+
+
