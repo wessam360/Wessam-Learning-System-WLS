@@ -47,6 +47,32 @@ interface TrainerItem {
 
 export default function AdminDashboardPage() {
   const router = useRouter();
+  const [authChecked, setAuthChecked] = useState(false);
+
+  // Guard: ensure admin is authenticated before rendering dashboard
+  useEffect(() => {
+    const checkAuth = async () => {
+      try {
+        const res = await fetch('/api/auth/me');
+        if (!res.ok) {
+          router.replace('/login');
+          return;
+        }
+        const data = await res.json();
+        if (data?.user?.role !== 'ADMIN') {
+          router.replace('/login');
+          return;
+        }
+      } catch {
+        router.replace('/login');
+        return;
+      } finally {
+        setAuthChecked(true);
+      }
+    };
+    checkAuth();
+  }, []);
+
   const [activeTab, setActiveTab] = useState<'OVERVIEW' | 'CLASSES' | 'TRAINERS' | 'CSV_IMPORT'>('OVERVIEW');
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [classes, setClasses] = useState<ClassItem[]>([]);

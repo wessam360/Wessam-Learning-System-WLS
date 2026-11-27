@@ -64,6 +64,33 @@ interface AssignmentItem {
 
 export default function StudentDashboardPage() {
   const router = useRouter();
+  if (!authChecked) {
+    return (
+      <div className="flex items-center justify-center h-screen">
+        <Loader2 className="w-8 h-8 animate-spin" />
+      </div>
+    );
+  }
+
+  // Guard: ensure user is authenticated before rendering dashboard
+  useEffect(() => {
+    const checkAuth = async () => {
+      try {
+        const res = await fetch('/api/auth/me');
+        if (!res.ok) {
+          router.replace('/login');
+          return;
+        }
+      } catch {
+        router.replace('/login');
+        return;
+      } finally {
+        setAuthChecked(true);
+      }
+    };
+    checkAuth();
+  }, []);
+
   const [activeTab, setActiveTab] = useState<'OVERVIEW' | 'QUIZZES' | 'ASSIGNMENTS' | 'GRADES'>('OVERVIEW');
   const [sidebarOpen, setSidebarOpen] = useState(false);
 

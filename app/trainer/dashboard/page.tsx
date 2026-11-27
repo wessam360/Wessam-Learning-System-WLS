@@ -47,6 +47,31 @@ interface ParsedQuestion {
 
 export default function TrainerDashboardPage() {
   const router = useRouter();
+  const [authChecked, setAuthChecked] = useState(false);
+
+  // Guard: ensure trainer is authenticated before rendering dashboard
+  useEffect(() => {
+    const checkAuth = async () => {
+      try {
+        const res = await fetch('/api/auth/me');
+        if (!res.ok) {
+          router.replace('/login');
+          return;
+        }
+        const data = await res.json();
+        if (data?.user?.role !== 'TRAINER') {
+          router.replace('/login');
+          return;
+        }
+      } catch {
+        router.replace('/login');
+        return;
+      } finally {
+        setAuthChecked(true);
+      }
+    };
+    checkAuth();
+  }, []);
   const [classes, setClasses] = useState<ClassItem[]>([]);
   const [selectedClassId, setSelectedClassId] = useState<string>('');
   const [activeTab, setActiveTab] = useState<'OVERVIEW' | 'QUIZZES' | 'ASSIGNMENTS' | 'GRADEBOOK'>('OVERVIEW');
