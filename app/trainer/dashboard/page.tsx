@@ -48,6 +48,14 @@ interface ParsedQuestion {
 export default function TrainerDashboardPage() {
   const router = useRouter();
   const [authChecked, setAuthChecked] = useState(false);
+  if (!authChecked) {
+    return (
+      <div className="flex items-center justify-center h-screen">
+        <Loader2 className="w-8 h-8 animate-spin" />
+      </div>
+    );
+  }
+  const [authChecked, setAuthChecked] = useState(false);
 
   // Guard: ensure trainer is authenticated before rendering dashboard
   useEffect(() => {

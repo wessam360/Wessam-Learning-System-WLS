@@ -64,6 +64,7 @@ interface AssignmentItem {
 
 export default function StudentDashboardPage() {
   const router = useRouter();
+  const [authChecked, setAuthChecked] = useState(false);
   if (!authChecked) {
     return (
       <div className="flex items-center justify-center h-screen">
@@ -71,6 +72,8 @@ export default function StudentDashboardPage() {
       </div>
     );
   }
+
+
 
   // Guard: ensure user is authenticated before rendering dashboard
   useEffect(() => {
