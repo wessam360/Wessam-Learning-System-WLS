@@ -1,13 +1,13 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
-import { getSession } from '@/lib/auth';
+import { getSession, hasRoleAccess } from '@/lib/auth';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET(req: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
     const session = await getSession();
-    if (!session || (session.role !== 'ADMIN' && session.role !== 'TRAINER')) {
+    if (!session || !hasRoleAccess(session.role, 'TRAINER')) {
       return NextResponse.json({ error: 'Unauthorized.' }, { status: 401 });
     }
 

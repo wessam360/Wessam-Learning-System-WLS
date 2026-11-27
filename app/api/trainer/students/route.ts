@@ -1,14 +1,13 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
-import { getSession } from '@/lib/auth';
-import { hashPassword } from '@/lib/auth';
+import { getSession, hasRoleAccess, hashPassword } from '@/lib/auth';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET(req: Request) {
   try {
     const session = await getSession();
-    if (!session || (session.role !== 'TRAINER' && session.role !== 'ADMIN')) {
+    if (!session || !hasRoleAccess(session.role, 'TRAINER')) {
       return NextResponse.json({ error: 'Unauthorized.' }, { status: 401 });
     }
 
@@ -116,7 +115,7 @@ export async function GET(req: Request) {
 export async function DELETE(req: Request) {
   try {
     const session = await getSession();
-    if (!session || (session.role !== 'TRAINER' && session.role !== 'ADMIN')) {
+    if (!session || !hasRoleAccess(session.role, 'TRAINER')) {
       return NextResponse.json({ error: 'Unauthorized.' }, { status: 401 });
     }
 
@@ -169,7 +168,7 @@ export async function DELETE(req: Request) {
 export async function POST(req: Request) {
   try {
     const session = await getSession();
-    if (!session || (session.role !== 'TRAINER' && session.role !== 'ADMIN')) {
+    if (!session || !hasRoleAccess(session.role, 'TRAINER')) {
       return NextResponse.json({ error: 'Unauthorized.' }, { status: 401 });
     }
 
@@ -224,7 +223,7 @@ export async function PUT(req: Request) {
   try {
 
     const session = await getSession();
-    if (!session || (session.role !== 'TRAINER' && session.role !== 'ADMIN')) {
+    if (!session || !hasRoleAccess(session.role, 'TRAINER')) {
       return NextResponse.json({ error: 'Unauthorized.' }, { status: 401 });
     }
 

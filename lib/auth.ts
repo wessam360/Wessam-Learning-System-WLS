@@ -45,6 +45,24 @@ export async function getSession(): Promise<UserSession | null> {
   }
 }
 
+// Role hierarchy: ADMIN > TRAINER > STUDENT
+// Higher roles can access lower role routes (up-to-down access allowed)
+export const ROLE_HIERARCHY: Record<'ADMIN' | 'TRAINER' | 'STUDENT', number> = {
+  ADMIN: 3,
+  TRAINER: 2,
+  STUDENT: 1,
+};
+
+/**
+ * Check if user's role has access to a route requiring minimumRole
+ * Returns true if userRole >= minimumRole in hierarchy
+ */
+export function hasRoleAccess(userRole: string, minimumRole: 'ADMIN' | 'TRAINER' | 'STUDENT'): boolean {
+  const userLevel = ROLE_HIERARCHY[userRole as keyof typeof ROLE_HIERARCHY] ?? 0;
+  const requiredLevel = ROLE_HIERARCHY[minimumRole];
+  return userLevel >= requiredLevel;
+}
+
 /**
  * Ensures Master Admin exists in database according to environment variables.
  * Automatically bootstraps if no admin record is found.

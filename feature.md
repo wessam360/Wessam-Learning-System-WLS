@@ -1,0 +1,316 @@
+# Wessam Learning System (WLS) — Feature Documentation
+
+## Overview
+WLS is a high-performance Learning Management System designed for class orchestration, automated quiz generation, coursework tracking, and consolidated evaluation reporting. Built with Next.js 16, React 19, Prisma ORM, PostgreSQL, and Tailwind CSS v4.
+
+---
+
+## 1. Authentication & RBAC
+
+### Universal Login
+- Login via email or registration ID + password
+- JWT-based session tokens stored in HTTP-only cookies (7-day expiry)
+- Role-based redirect after login (Admin → `/admin/dashboard`, Trainer → `/trainer/dashboard`, Student → `/student/dashboard`)
+
+### Role Hierarchy (Up-to-Down Access)
+| Role | Access Level | Can Access |
+|------|-------------|------------|
+| **ADMIN** (Master) | 3 | All routes (admin, trainer, export) |
+| **TRAINER** (Faculty) | 2 | Trainer routes + export (not admin routes) |
+| **STUDENT** | 1 | Student routes only |
+
+### Auto Master Admin Bootstrap
+- Master admin account auto-created on first login if none exists
+- Credentials configurable via `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `ADMIN_NAME` env vars
+
+### Trainer Self-Registration
+- `/register` page allows trainer account creation
+- Cannot self-register as ADMIN (enforced server-side)
+
+---
+
+## 2. Admin Dashboard (Master Console)
+
+### Class Management
+- Create/delete academic classes with name and description
+- View class roster (students, quizzes, assignments count)
+- Assign/unassign trainers to classes
+
+### Trainer Management
+- Register new trainers (name, email, phone, password)
+- Assign trainers to classes
+- Delete trainer accounts (cascades class-trainer associations)
+
+### Bulk Student Ingestion (CSV/Excel)
+- Upload `.csv`, `.xlsx`, `.xls` files or paste raw CSV
+- Required columns: `registration_id`, `student_name`, `phone_number`, `password`
+- Transactional import (BEGIN/COMMIT/ROLLBACK) — all-or-nothing integrity
+- Download sample CSV template
+- Supports any number of students per batch
+
+### Student Directory
+- View all students across all classes
+- Filter by class
+- Search by name, email, registration ID, or phone
+- Add individual students
+- Edit student details (name, email, registration ID, phone, password)
+- Delete student (cascades enrollments, attempts, submissions)
+
+---
+
+## 3. Trainer Dashboard (Faculty Portal)
+
+### Class Overview
+- Select assigned class batch from dropdown
+- Stats: enrolled students, quizzes, assignments
+- Student roster table (registration ID, name, phone, email)
+
+### Quiz Engine (Text-to-MCQ)
+- **Text Mode**: Paste raw questions in any numbered format
+  - Supports: `1.`, `1)`, `Q1.`, `Q1)`, `Q1:` formats
+  - Options: `A)`, `A.`, `A-`, `(A)` formats
+  - Answer keys: `Answer: A`, `Ans: B`, `Correct: C`, `Key: D`
+  - Inline answer: `(Answer: A)` at end of question
+  - Multi-line code snippets supported (fenced code blocks)
+  - Blank lines between questions optional
+- **Excel/CSV Mode**: Upload `.xlsx`/`.csv` with columns:
+  - `question`, `option_a`, `option_b`, `option_c`, `option_d`, `correct_option`, `marks`
+- Download sample Excel template
+- Live preview with parsed question count
+- Edit correct option per question in preview
+- Remove individual questions
+
+### Quiz Configuration
+- Quiz title, opening time, closing time
+- Questions per student (random draw from pool)
+- Marks per question (1-100)
+- Test duration in minutes (or until closing time)
+- Total marks auto-calculated
+
+### Random Question Draw
+- `questionsPerStudent` draws a random subset per student
+- Deterministic (same quizId + studentId = same questions every time)
+- FNV-1a hash + Mulberry32 PRNG + Fisher-Yates shuffle
+- Ensures distinct subsets per student
+
+### Assignment Management
+- Create assignment briefs (title, description, file URL, deadline, total marks)
+- View submissions per assignment
+- Grade submissions (obtained marks + feedback)
+- View submission file links
+
+### Excel Export (Consolidated Evaluation Matrix)
+- 1-click export of `.xlsx` evaluation matrix
+- Columns: Student info, quiz scores, quiz total, assignment scores, assignment total, grand total, max marks, percentage, final grade
+- Styled headers (color-coded by section)
+- Alternating row colors
+- Auto-calculated column widths
+- Letter grades: A+ (≥90%), A (≥80%), B (≥70%), C (≥60%), D (≥50%), F (<50%)
+
+### Student Directory (Trainer View)
+- View students in assigned classes
+- Add/edit/delete students
+- Class filtering
+- Search by name, email, reg ID, phone
+
+---
+
+## 4. Student Dashboard (Learner Portal)
+
+### Academic Overview
+- Stats: available quizzes, assignments, overall percentage, current grade
+- Pending exams list with "Take Exam" button
+- Coursework briefs snapshot
+
+### Quiz Listing
+- Shows quizzes for enrolled classes
+- Status badges: Upcoming (amber), Active (emerald), Closed (gray)
+- Question count, total marks, opening/closing times
+- Duration display (if set)
+- "Take Exam" button for active quizzes
+- Score display for completed quizzes
+- "Review" button for closed quizzes (post-deadline)
+
+### Assignment Listing
+- Assignment title, class, deadline, total marks
+- Resource file link
+- Submission status (submitted/pending)
+- Grade display (obtained/total marks)
+- Feedback display
+- "Submit Work" / "Update Submission" button
+- Submission dropzone (URL input for GitHub/Drive/Demo links)
+
+### Scorecard & Analytics
+- Overall percentage across quizzes and assignments
+- Letter grade (A+ to F)
+- Progress bar
+- Breakdown by quiz and assignment
+
+---
+
+## 5. Secure Exam Taking (Anti-Leak System)
+
+### Exam Session
+- Server-anchored countdown timer (no client-side drift)
+- Timer persists across page reloads (server-stored `startedAt`)
+- Auto-submit on timer expiry
+- 30-second grace buffer for network latency
+- Persistent session (resume on reload/re-entry)
+
+### Anti-Leak Question Delivery
+- `correctOption` stripped from API response before sending to client
+- Questions sanitized (only id, questionText, options, marks sent)
+- Answer key never exposed during active exam
+
+### Random Question Draw
+- Per-student random subset from question pool
+- Deterministic (same questions on refresh, grading, review)
+- Each student gets distinct subset
+
+### Auto-Save
+- Every answer selection auto-saved to server via PATCH
+- Progress restored on page reload
+- Final POST sends complete answer set
+
+### Post-Deadline Review
+- Answer key unlocked only after `closingTime` passes
+- Shows correct/incorrect per question
+- Shows student's selected answer vs correct answer
+- Score and percentage display
+
+---
+
+## 6. Exam Proctoring (Secure Mode)
+
+### Fullscreen Enforcement
+- Auto-enters fullscreen on exam start
+- Auto re-enters fullscreen when student exits
+- Blocking overlay shown when not in fullscreen
+- Exam content hidden until fullscreen restored
+
+### Tab/Window Switch Detection
+- `visibilitychange` event tracks tab switches
+- `window.blur` event tracks Alt+Tab / clicking outside
+- Tab warning counter incremented per violation
+
+### Auto-Submit on Violations
+- After 3+ tab switches, exam auto-submits with current answers
+
+### Keyboard Shortcut Blocking
+- F5, Ctrl+R/W/T/N/Q, Alt+Left, ESC, Alt+F4, Cmd+W blocked
+- ESC key triggers fullscreen re-entry instead of exiting
+
+### Additional Protections
+- Context menu disabled (right-click)
+- Text selection disabled
+- Browser back button locked (history pushState)
+- Beforeunload warning (reload/close tab confirmation)
+- Right-click context menu prevented
+
+---
+
+## 7. Database Schema (9 Models)
+
+| Model | Purpose | Key Fields |
+|-------|---------|------------|
+| `User` | Core identity | id, role (ADMIN/TRAINER/STUDENT), registrationId, name, email, phoneNumber, passwordHash |
+| `Class` | Academic batches | id, name, description, createdAt |
+| `ClassTrainer` | Junction: Trainer ↔ Class | classId, trainerId (unique pair) |
+| `ClassStudent` | Junction: Student ↔ Class | classId, studentId (unique pair) |
+| `Quiz` | Timed exams | id, classId, title, openingTime, closingTime, totalMarks, questionsPerStudent, durationMinutes |
+| `Question` | MCQs | id, quizId, questionText, options (JSON), correctOption, marks |
+| `QuizAttempt` | Student submissions | id, quizId, studentId, answers (JSON), score, startedAt, submittedAt (unique per quiz+student) |
+| `Assignment` | Coursework briefs | id, classId, title, description, fileUrl, deadline, totalMarks |
+| `AssignmentSubmission` | Student uploads + grading | id, assignmentId, studentId, fileUrl, obtainedMarks, feedback, submittedAt (unique per assignment+student) |
+
+### Cascade Deletes
+- Class deletion cascades to ClassTrainer, ClassStudent, Quiz, Assignment
+- Quiz deletion cascades to Question, QuizAttempt
+- Assignment deletion cascades to AssignmentSubmission
+- User deletion cascades to ClassTrainer, ClassStudent, QuizAttempt, AssignmentSubmission
+
+---
+
+## 8. Theme & UI
+
+### Dark/Light Mode
+- ThemeProvider with React Context
+- Persists to localStorage (`wls_theme`)
+- Toggle via ThemeToggle component
+- Default: dark mode
+- CSS custom properties for design tokens
+
+### Responsive Design
+- Mobile-first with sidebar drawer navigation
+- Sticky navbar with role badges
+- Mobile hamburger menu
+- Adaptive layouts (grid/flex)
+
+### Design System
+- Tailwind CSS v4 with custom properties
+- Utility classes: `wls-card`, `wls-input`, `wls-btn-primary`, `wls-btn-secondary`, `wls-btn-danger`, `wls-sidebar`
+- Lucide React icons
+- Inter font family
+
+---
+
+## 9. Deployment & Infrastructure
+
+### Environment Variables
+| Variable | Purpose |
+|----------|---------|
+| `DATABASE_URL` | PostgreSQL connection string |
+| `POSTGRES_PRISMA_URL` | Alternative (Vercel Neon) |
+| `POSTGRES_URL` | Alternative (Vercel Neon) |
+| `JWT_SECRET` | JWT signing key |
+| `ADMIN_EMAIL` | Master admin email |
+| `ADMIN_PASSWORD` | Master admin password |
+| `ADMIN_NAME` | Master admin display name |
+
+### Neon DB Auto-Fallback
+- `prisma.ts` auto-detects `POSTGRES_PRISMA_URL` or `POSTGRES_URL` if `DATABASE_URL` missing
+- Supports Neon DB, Supabase, Vercel Postgres
+
+### Build Scripts
+- `npm run dev` — Development server
+- `npm run build` — `prisma generate && next build`
+- `npm run db:setup` — `prisma db push --accept-data-loss && tsx prisma/seed.ts`
+- `npm run start` — Production server
+- `npm run lint` — ESLint
+
+### Proxy/Middleware
+- `proxy.ts` handles route protection
+- Protected prefixes: `/admin`, `/trainer`, `/student`
+- Auth routes: `/login`, `/register`
+- Redirects unauthenticated users to login
+- Redirects authenticated users away from login/register
+
+---
+
+## 10. Performance & Security
+
+### Performance
+- Next.js 16 with Turbopack
+- Server Components where possible
+- Dynamic routes with `force-dynamic`
+- Prisma query logging in development only
+- Static page generation for dashboards
+
+### Security
+- HTTP-only JWT cookies (XSS protection)
+- Secure flag in production (HTTPS)
+- SameSite: lax (CSRF mitigation)
+- Role-based API authorization on every route
+- Student data isolation (can only access own data)
+- Anti-leak quiz delivery (correct answers stripped pre-deadline)
+- Password hashing with bcrypt (salt rounds: 10)
+- No password hashes in API responses
+- Transactional bulk imports (data integrity)
+- Cascade deletes (referential integrity)
+- Input validation on all API endpoints
+
+---
+
+*Last updated: November 2026*
+*Developer: Wessam Aftab*
+*Project: Wessam Learning System (WLS)*

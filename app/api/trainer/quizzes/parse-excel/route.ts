@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { getSession } from '@/lib/auth';
+import { getSession, hasRoleAccess } from '@/lib/auth';
 import ExcelJS from 'exceljs';
 import Papa from 'papaparse';
 
@@ -120,7 +120,7 @@ function normalizeRowsToQuestions(rawRows: Record<string, string>[]): ParsedQues
 export async function GET() {
   try {
     const session = await getSession();
-    if (!session || (session.role !== 'TRAINER' && session.role !== 'ADMIN')) {
+    if (!session || !hasRoleAccess(session.role, 'TRAINER')) {
       return NextResponse.json({ error: 'Unauthorized.' }, { status: 401 });
     }
 
@@ -225,7 +225,7 @@ export async function GET() {
 export async function POST(req: Request) {
   try {
     const session = await getSession();
-    if (!session || (session.role !== 'TRAINER' && session.role !== 'ADMIN')) {
+    if (!session || !hasRoleAccess(session.role, 'TRAINER')) {
       return NextResponse.json({ error: 'Unauthorized.' }, { status: 401 });
     }
 

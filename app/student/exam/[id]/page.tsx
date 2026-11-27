@@ -199,22 +199,35 @@ export default function SecureExamPage() {
     };
     window.addEventListener('beforeunload', handleBeforeUnload);
 
-    // 3. Block refresh/back keyboard shortcuts
+    // 3. Block refresh/back keyboard shortcuts + common exit shortcuts
     const handleKeyDown = (e: KeyboardEvent) => {
       const key = e.key.toLowerCase();
       if (
         e.key === 'F5' ||
-        ((e.ctrlKey || e.metaKey) && (key === 'r' || key === 'w')) ||
-        (e.altKey && e.key === 'ArrowLeft')
+        ((e.ctrlKey || e.metaKey) && (key === 'r' || key === 'w' || key === 't' || key === 'n' || key === 'q')) ||
+        (e.altKey && e.key === 'ArrowLeft') ||
+        e.key === 'Escape' ||
+        (e.altKey && key === 'f4') ||
+        (e.metaKey && key === 'w')
       ) {
         e.preventDefault();
+        e.stopPropagation();
+        if (e.key === 'Escape') {
+          enterFullscreen();
+        }
       }
     };
-    window.addEventListener('keydown', handleKeyDown);
+    window.addEventListener('keydown', handleKeyDown, true);
 
-    // 4. Track fullscreen state
+    // 4. Track fullscreen state + auto re-enter fullscreen
     const handleFullscreenChange = () => {
-      setIsFullscreen(!!document.fullscreenElement);
+      const isFull = !!document.fullscreenElement;
+      setIsFullscreen(isFull);
+      if (!isFull && !submittingRef.current) {
+        // Auto re-enter fullscreen immediately
+        enterFullscreen();
+        setTabWarnings((prev) => prev + 1);
+      }
     };
     setIsFullscreen(!!document.fullscreenElement);
     document.addEventListener('fullscreenchange', handleFullscreenChange);
@@ -227,16 +240,45 @@ export default function SecureExamPage() {
     };
     document.addEventListener('visibilitychange', handleVisibilityChange);
 
+    // 6. Track window blur (Alt+Tab, clicking outside)
+    const handleBlur = () => {
+      if (!submittingRef.current) {
+        setTabWarnings((prev) => prev + 1);
+        enterFullscreen();
+      }
+    };
+    window.addEventListener('blur', handleBlur);
+
+    // 7. Prevent context menu
+    const handleContextMenu = (e: Event) => {
+      e.preventDefault();
+    };
+    document.addEventListener('contextmenu', handleContextMenu);
+
+    // 8. Prevent text selection
+    const handleSelectStart = (e: Event) => {
+      e.preventDefault();
+    };
+    document.addEventListener('selectstart', handleSelectStart);
+
     return () => {
       window.removeEventListener('popstate', handlePopState);
       window.removeEventListener('beforeunload', handleBeforeUnload);
-      window.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('keydown', handleKeyDown, true);
       document.removeEventListener('fullscreenchange', handleFullscreenChange);
       document.removeEventListener('visibilitychange', handleVisibilityChange);
+      window.removeEventListener('blur', handleBlur);
+      document.removeEventListener('contextmenu', handleContextMenu);
+      document.removeEventListener('selectstart', handleSelectStart);
     };
-  }, [exam, submittedResult]);
+  }, [exam, submittedResult, enterFullscreen]);
 
-  // Select option + immediately persist to server so reloads restore exact progress
+// Auto-submit if too many tab switches (3+)
+  useEffect(() => {
+    if (tabWarnings >= 3 && !submittingRef.current && exam) {
+      submitExam();
+    }
+  }, [tabWarnings, exam, submitExam]);
   const handleSelectOption = async (questionId: string, optionIndex: number) => {
     const updated = { ...answersRef.current, [questionId]: optionIndex };
     setAnswers(updated);
@@ -317,7 +359,32 @@ export default function SecureExamPage() {
     );
   }
 
-  if (!exam) return null;
+if (!exam) return null;
+
+// Fullscreen enforcement overlay
+  if (!isFullscreen && !submittedResult) {
+    return (
+      <div className="min-h-screen w-full flex flex-col items-center justify-center gap-4 bg-black/95 p-6 text-center">
+        <div className="w-16 h-16 rounded-2xl bg-red-500/20 text-red-500 flex items-center justify-center">
+          <ShieldAlert className="w-8 h-8" />
+        </div>
+        <h2 className="text-xl font-bold text-white">Fullscreen Required</h2>
+        <p className="text-sm text-gray-400 max-w-md">
+          You must remain in fullscreen mode during the exam. Click below to re-enter fullscreen.
+        </p>
+        <button
+          type="button"
+          onClick={enterFullscreen}
+          className="wls-btn-primary py-3 px-6 text-sm"
+        >
+          <Maximize2 className="w-4 h-4" /> Re-enter Fullscreen
+        </button>
+        <p className="text-xs text-red-400 mt-2">
+          Tab switches detected: {tabWarnings}
+        </p>
+      </div>
+    );
+  }
 
   const totalQuestions = exam.questions.length;
   const safeIdx = Math.min(currentIdx, Math.max(0, totalQuestions - 1));
