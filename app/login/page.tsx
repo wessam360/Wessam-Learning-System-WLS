@@ -3,7 +3,7 @@
 import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { LogIn, KeyRound, User, AlertCircle, Loader2, ShieldCheck, UserCheck, GraduationCap } from 'lucide-react';
+import { LogIn, KeyRound, User, AlertCircle, Loader2 } from 'lucide-react';
 
 export default function LoginPage() {
   const router = useRouter();
@@ -49,20 +49,7 @@ export default function LoginPage() {
     }
   };
 
-  const fillAdmin = () => {
-    setIdentifier('wessamaftab@gmail.com');
-    setPassword('Sami@n78600');
-  };
 
-  const fillTrainer = () => {
-    setIdentifier('wessam.trainer@wls.edu');
-    setPassword('TrainerPass123!');
-  };
-
-  const fillStudent = () => {
-    setIdentifier('REG-1001');
-    setPassword('student123');
-  };
 
   return (
     <div className="max-w-md mx-auto py-12 px-4 sm:px-0">
@@ -134,52 +121,7 @@ export default function LoginPage() {
           </button>
         </form>
 
-        {/* Demo Credentials Auto-Fill Quick Selectors */}
-        <div className="mt-6 pt-5 border-t border-[var(--card-border)] space-y-2">
-          <p className="text-[10px] font-bold text-[var(--muted-text)] uppercase tracking-wider text-center">
-            1-Click Demo Accounts
-          </p>
-
-          <button
-            type="button"
-            onClick={fillAdmin}
-            className="w-full p-2 rounded-lg bg-purple-50 dark:bg-purple-950/40 hover:bg-purple-100 dark:hover:bg-purple-900/60 border border-purple-200 dark:border-purple-800 text-purple-700 dark:text-purple-300 text-xs font-semibold flex items-center justify-between cursor-pointer transition-colors"
-          >
-            <span className="flex items-center gap-2">
-              <ShieldCheck className="w-3.5 h-3.5 text-purple-500" /> Master Admin
-            </span>
-            <span className="text-[10px] font-mono opacity-80">wessamaftab@gmail.com</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={fillTrainer}
-            className="w-full p-2 rounded-lg bg-blue-50 dark:bg-blue-950/40 hover:bg-blue-100 dark:hover:bg-blue-900/60 border border-blue-200 dark:border-blue-800 text-blue-700 dark:text-blue-300 text-xs font-semibold flex items-center justify-between cursor-pointer transition-colors"
-          >
-            <span className="flex items-center gap-2">
-              <UserCheck className="w-3.5 h-3.5 text-blue-500" /> Trainer
-            </span>
-            <span className="text-[10px] font-mono opacity-80">wessam.trainer@wls.edu</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={fillStudent}
-            className="w-full p-2 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 text-xs font-semibold flex items-center justify-between cursor-pointer transition-colors"
-          >
-            <span className="flex items-center gap-2">
-              <GraduationCap className="w-3.5 h-3.5 text-emerald-500" /> Student (REG-1001)
-            </span>
-            <span className="text-[10px] font-mono opacity-80">REG-1001 / student123</span>
-          </button>
-
-          <div className="text-center pt-2">
-            <span className="text-xs text-[var(--muted-text)]">Need a trainer account? </span>
-            <Link href="/register" className="text-xs font-semibold text-blue-500 hover:underline">
-              Register Trainer
-            </Link>
-          </div>
-        </div>
+  
       </div>
     </div>
   );

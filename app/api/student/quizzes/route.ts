@@ -38,6 +38,8 @@ export async function GET() {
       const openDate = new Date(q.openingTime);
       const closeDate = new Date(q.closingTime);
       const attempt = q.attempts[0] || null;
+      const isSubmitted = !!attempt && attempt.submittedAt !== null;
+      const isInProgress = !!attempt && attempt.submittedAt === null;
 
       let status: 'UPCOMING' | 'ACTIVE' | 'CLOSED' = 'UPCOMING';
       if (now >= openDate && now <= closeDate) {
@@ -52,14 +54,19 @@ export async function GET() {
         class: q.class,
         openingTime: q.openingTime,
         closingTime: q.closingTime,
+        durationMinutes: q.durationMinutes,
         totalMarks: q.totalMarks,
-        questionCount: q._count.questions,
+        questionCount:
+          q.questionsPerStudent && q.questionsPerStudent < q._count.questions
+            ? q.questionsPerStudent
+            : q._count.questions,
         status,
-        hasAttempted: !!attempt,
-        attemptScore: attempt ? attempt.score : null,
-        attemptSubmittedAt: attempt ? attempt.submittedAt : null,
-        canAttempt: status === 'ACTIVE' && !attempt,
-        canReview: status === 'CLOSED' && !!attempt,
+        hasAttempted: isSubmitted,
+        inProgress: status === 'ACTIVE' && isInProgress,
+        attemptScore: isSubmitted ? attempt.score : null,
+        attemptSubmittedAt: isSubmitted ? attempt.submittedAt : null,
+        canAttempt: status === 'ACTIVE' && !isSubmitted,
+        canReview: status === 'CLOSED' && isSubmitted,
       };
     });
 

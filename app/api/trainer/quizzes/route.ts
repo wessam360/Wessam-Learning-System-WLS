@@ -61,7 +61,7 @@ export async function POST(req: Request) {
     }
 
     const body = await req.json();
-    const { classId, title, openingTime, closingTime, totalMarks, questions } = body;
+    const { classId, title, openingTime, closingTime, totalMarks, questions, questionsPerStudent, durationMinutes } = body;
 
     if (!classId || !title || !openingTime || !closingTime || !Array.isArray(questions)) {
       return NextResponse.json(
@@ -85,8 +85,32 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: 'Quiz must contain at least 1 question.' }, { status: 400 });
     }
 
-    if (questions.length > 50) {
-      return NextResponse.json({ error: 'Quiz exceeds maximum limit of 50 questions.' }, { status: 400 });
+    const parsedPerStudent =
+      questionsPerStudent !== undefined && questionsPerStudent !== null && questionsPerStudent !== ''
+        ? Number(questionsPerStudent)
+        : null;
+
+    if (parsedPerStudent !== null && (isNaN(parsedPerStudent) || parsedPerStudent < 1)) {
+      return NextResponse.json({ error: 'Questions per student must be at least 1.' }, { status: 400 });
+    }
+
+    if (parsedPerStudent !== null && parsedPerStudent > questions.length) {
+      return NextResponse.json(
+        { error: `Cannot select ${parsedPerStudent} questions when only ${questions.length} questions were provided.` },
+        { status: 400 }
+      );
+    }
+
+    const effectivePerStudent =
+      parsedPerStudent !== null && parsedPerStudent < questions.length ? parsedPerStudent : null;
+
+    const parsedDuration =
+      durationMinutes !== undefined && durationMinutes !== null && durationMinutes !== ''
+        ? Number(durationMinutes)
+        : null;
+
+    if (parsedDuration !== null && (isNaN(parsedDuration) || parsedDuration < 1)) {
+      return NextResponse.json({ error: 'Duration (minutes) must be at least 1.' }, { status: 400 });
     }
 
     // Prepare questions
@@ -101,9 +125,12 @@ export async function POST(req: Request) {
       };
     });
 
+    const poolMarks = formattedQuestions.reduce((sum, q) => sum + q.marks, 0);
     const calculatedTotalMarks = totalMarks
       ? Number(totalMarks)
-      : formattedQuestions.reduce((sum, q) => sum + q.marks, 0);
+      : effectivePerStudent
+      ? Math.round((poolMarks / formattedQuestions.length) * effectivePerStudent * 100) / 100
+      : poolMarks;
 
     const quiz = await prisma.quiz.create({
       data: {
@@ -112,6 +139,8 @@ export async function POST(req: Request) {
         openingTime: openDate,
         closingTime: closeDate,
         totalMarks: calculatedTotalMarks,
+        questionsPerStudent: effectivePerStudent,
+        durationMinutes: parsedDuration,
         questions: {
           create: formattedQuestions,
         },

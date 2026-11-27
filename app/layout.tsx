@@ -19,8 +19,8 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className="dark">
-      <body className={`${inter.className} min-h-screen flex flex-col antialiased bg-[var(--background)] text-[var(--foreground)]`}>
+    <html lang="en" className="dark" suppressHydrationWarning>
+      <body suppressHydrationWarning className={`${inter.className} min-h-screen flex flex-col antialiased bg-[var(--background)] text-[var(--foreground)]`}>
         <ThemeProvider>
           <Navbar />
           <main className="flex-1 w-full flex flex-col">

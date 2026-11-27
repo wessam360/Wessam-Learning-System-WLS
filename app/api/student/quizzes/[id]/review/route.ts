@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { getSession } from '@/lib/auth';
+import { selectQuestionsForStudent } from '@/lib/quiz-randomizer';
 
 export const dynamic = 'force-dynamic';
 
@@ -15,7 +16,9 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
     const quiz = await prisma.quiz.findUnique({
       where: { id },
       include: {
-        questions: true,
+        questions: {
+          orderBy: { id: 'asc' },
+        },
         attempts: {
           where: { studentId: session.id },
         },
@@ -27,8 +30,8 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
     }
 
     const attempt = quiz.attempts[0];
-    if (!attempt) {
-      return NextResponse.json({ error: 'No submission found for this quiz.' }, { status: 404 });
+    if (!attempt || !attempt.submittedAt) {
+      return NextResponse.json({ error: 'No submitted attempt found for this quiz.' }, { status: 404 });
     }
 
     // Secure post-deadline lock check
@@ -51,7 +54,14 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
       studentAnswersMap = {};
     }
 
-    const reviewQuestions = quiz.questions.map((q) => {
+    const assignedQuestions = selectQuestionsForStudent(
+      quiz.questions,
+      quiz.questionsPerStudent,
+      quiz.id,
+      session.id
+    );
+
+    const reviewQuestions = assignedQuestions.map((q) => {
       let optionsArray: string[] = [];
       try {
         optionsArray = JSON.parse(q.options);

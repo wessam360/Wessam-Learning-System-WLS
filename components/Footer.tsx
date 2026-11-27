@@ -1,7 +1,15 @@
+'use client';
+
 import React from 'react';
+import { usePathname } from 'next/navigation';
 import { Code2, Heart } from 'lucide-react';
 
 export function Footer() {
+  const pathname = usePathname();
+  if (pathname?.startsWith('/student/exam')) {
+    return null;
+  }
+
   return (
     <footer className="w-full border-t border-[var(--card-border)] bg-[var(--card-bg)] text-[var(--muted-text)] py-8 px-4 sm:px-6 lg:px-8 mt-auto transition-colors">
       <div className="max-w-7xl mx-auto flex flex-col md:flex-row items-center justify-between gap-6">

@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
+import { FormattedContent } from '@/components/FormattedContent';
 import {
   GraduationCap,
   Clock,
@@ -17,6 +18,7 @@ import {
   CheckSquare,
   Eye,
   Timer,
+  ChevronLeft,
   ChevronRight,
   TrendingUp,
   LayoutDashboard,
@@ -77,6 +79,7 @@ export default function StudentDashboardPage() {
   const [activeExam, setActiveExam] = useState<any | null>(null);
   const [loadingExam, setLoadingExam] = useState(false);
   const [studentAnswers, setStudentAnswers] = useState<Record<string, number>>({});
+  const [currentQuestionIdx, setCurrentQuestionIdx] = useState(0);
   const [submittingExam, setSubmittingExam] = useState(false);
   const [remainingSeconds, setRemainingSeconds] = useState<number>(0);
 
@@ -138,26 +141,8 @@ export default function StudentDashboardPage() {
     return () => clearInterval(interval);
   }, [activeExam, studentAnswers]);
 
-  const handleStartExam = async (quizId: string) => {
-    setLoadingExam(true);
-    setError(null);
-    try {
-      const res = await fetch(`/api/student/quizzes/${quizId}/attempt`);
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Failed to start exam');
-
-      const closeTime = new Date(data.quiz.closingTime).getTime();
-      const now = new Date().getTime();
-      const diffSec = Math.max(0, Math.floor((closeTime - now) / 1000));
-
-      setRemainingSeconds(diffSec);
-      setActiveExam(data.quiz);
-      setStudentAnswers({});
-    } catch (err: any) {
-      setError(err.message);
-    } finally {
-      setLoadingExam(false);
-    }
+  const handleStartExam = (quizId: string) => {
+    router.push(`/student/exam/${quizId}`);
   };
 
   const handleOptionSelect = (questionId: string, optionIndex: number) => {
@@ -197,7 +182,7 @@ export default function StudentDashboardPage() {
       const res = await fetch(`/api/student/quizzes/${quizId}/review`);
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Cannot review exam');
-      setReviewData(data);
+      setReviewData(data.review || data);
     } catch (err: any) {
       setError(err.message);
     } finally {
@@ -233,8 +218,12 @@ export default function StudentDashboardPage() {
   };
 
   const formatTimer = (totalSec: number) => {
-    const mins = Math.floor(totalSec / 60);
+    const hrs = Math.floor(totalSec / 3600);
+    const mins = Math.floor((totalSec % 3600) / 60);
     const secs = totalSec % 60;
+    if (hrs > 0) {
+      return `${hrs}:${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
+    }
     return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
   };
 
@@ -601,6 +590,11 @@ export default function StudentDashboardPage() {
                         <div>Class: <span className="text-[var(--foreground)] font-semibold">{quiz.class.name}</span></div>
                         <div>Opens: {new Date(quiz.openingTime).toLocaleString()}</div>
                         <div>Closes: {new Date(quiz.closingTime).toLocaleString()}</div>
+                        {(quiz as any).durationMinutes && (
+                          <div className="text-blue-500 font-semibold">
+                            Duration: {(quiz as any).durationMinutes} mins
+                          </div>
+                        )}
                       </div>
                     </div>
 
@@ -614,7 +608,7 @@ export default function StudentDashboardPage() {
                           onClick={() => handleStartExam(quiz.id)}
                           className="wls-btn-primary py-1.5 px-3.5 text-xs shadow-md"
                         >
-                          <Timer className="w-3.5 h-3.5" /> Start Exam
+                          <Timer className="w-3.5 h-3.5" /> {(quiz as any).inProgress ? 'Resume Exam' : 'Start Exam'}
                         </button>
                       ) : quiz.hasAttempted ? (
                         <div className="flex items-center gap-2">
@@ -641,90 +635,178 @@ export default function StudentDashboardPage() {
               </div>
             )}
 
-            {/* LIVE EXAM MODAL */}
-            {activeExam && (
-              <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-md flex items-center justify-center p-4">
-                <div className="wls-card max-w-2xl w-full p-6 space-y-5 max-h-[90vh] flex flex-col shadow-2xl">
-                  {/* Top Bar with Timer */}
-                  <div className="flex items-center justify-between pb-3 border-b border-[var(--card-border)]">
-                    <div>
-                      <h3 className="text-base font-bold text-[var(--foreground)]">{activeExam.title}</h3>
-                      <p className="text-xs text-[var(--muted-text)]">
-                        {activeExam.questions?.length || 0} Questions • Total {activeExam.totalMarks} Marks
-                      </p>
-                    </div>
-                    <div className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-red-50 dark:bg-red-950/70 border border-red-200 dark:border-red-800 text-red-600 dark:text-red-400 font-mono font-bold text-sm">
-                      <Timer className="w-4 h-4 animate-pulse" />
-                      {formatTimer(remainingSeconds)}
-                    </div>
-                  </div>
+            {/* LIVE PAGINATED EXAM MODAL */}
+            {activeExam && (() => {
+              const totalQuestions = activeExam.questions?.length || 0;
+              const safeIdx = Math.min(currentQuestionIdx, Math.max(0, totalQuestions - 1));
+              const currentQ = activeExam.questions?.[safeIdx];
+              const answeredCount = Object.keys(studentAnswers).length;
+              const isUrgent = remainingSeconds <= 60;
+              const isWarning = remainingSeconds > 60 && remainingSeconds <= 300;
 
-                  {/* Questions List */}
-                  <div className="flex-1 overflow-y-auto space-y-6 pr-1">
-                    {activeExam.questions?.map((q: any, idx: number) => {
-                      const selectedOpt = studentAnswers[q.id];
-                      return (
-                        <div key={q.id} className="p-4 rounded-xl border border-[var(--card-border)] bg-[var(--table-row-hover)] space-y-3">
-                          <div className="text-xs font-bold text-[var(--foreground)] flex items-start gap-2">
-                            <span className="w-5 h-5 rounded-full bg-blue-500/20 text-blue-500 flex items-center justify-center text-[11px] shrink-0">
+              return (
+                <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-md flex items-center justify-center p-3 sm:p-5">
+                  <div className="wls-card max-w-3xl w-full p-5 sm:p-7 space-y-5 max-h-[92vh] flex flex-col shadow-2xl">
+                    {/* Top Bar with Countdown Timer */}
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3.5 border-b border-[var(--card-border)]">
+                      <div>
+                        <h3 className="text-base font-bold text-[var(--foreground)]">{activeExam.title}</h3>
+                        <p className="text-xs text-[var(--muted-text)] mt-0.5">
+                          Question {safeIdx + 1} of {totalQuestions} • Total {activeExam.totalMarks} Marks
+                          {activeExam.durationMinutes ? ` • ${activeExam.durationMinutes} min limit` : ''}
+                        </p>
+                      </div>
+                      <div
+                        className={`flex items-center gap-2 px-3.5 py-2 rounded-xl border font-mono font-bold text-sm self-start sm:self-auto ${
+                          isUrgent
+                            ? 'bg-red-500/15 border-red-500/50 text-red-500 animate-pulse'
+                            : isWarning
+                            ? 'bg-amber-500/15 border-amber-500/40 text-amber-500'
+                            : 'bg-blue-500/10 border-blue-500/30 text-blue-500'
+                        }`}
+                      >
+                        <Timer className="w-4 h-4" />
+                        {formatTimer(remainingSeconds)}
+                      </div>
+                    </div>
+
+                    {/* Question Number Navigator Pills */}
+                    {totalQuestions > 1 && (
+                      <div className="flex flex-wrap gap-1.5 pb-2 border-b border-[var(--card-border)] max-h-24 overflow-y-auto">
+                        {activeExam.questions.map((q: any, idx: number) => {
+                          const isCurrent = idx === safeIdx;
+                          const isAnswered = studentAnswers[q.id] !== undefined;
+                          return (
+                            <button
+                              key={q.id}
+                              type="button"
+                              onClick={() => setCurrentQuestionIdx(idx)}
+                              className={`w-8 h-8 rounded-lg text-xs font-bold transition-all border ${
+                                isCurrent
+                                  ? 'bg-blue-600 text-white border-blue-600 ring-2 ring-blue-500/30'
+                                  : isAnswered
+                                  ? 'bg-emerald-500/15 text-emerald-500 border-emerald-500/40 hover:bg-emerald-500/25'
+                                  : 'bg-[var(--table-header)] text-[var(--muted-text)] border-[var(--card-border)] hover:border-blue-400/50 hover:text-[var(--foreground)]'
+                              }`}
+                              title={`Question ${idx + 1}${isAnswered ? ' (Answered)' : ''}`}
+                            >
                               {idx + 1}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+
+                    {/* Single Paginated Question View */}
+                    {currentQ && (
+                      <div className="flex-1 overflow-y-auto pr-1 space-y-4">
+                        <div className="p-4 sm:p-5 rounded-xl border border-[var(--card-border)] bg-[var(--table-row-hover)] space-y-4">
+                          <div className="flex items-start justify-between gap-3">
+                            <div className="flex items-start gap-2.5 flex-1 min-w-0">
+                              <span className="w-6 h-6 rounded-full bg-blue-500/20 text-blue-500 flex items-center justify-center text-xs font-bold shrink-0 mt-0.5">
+                                {safeIdx + 1}
+                              </span>
+                              <div className="text-sm font-semibold text-[var(--foreground)] flex-1 min-w-0">
+                                <FormattedContent text={currentQ.questionText} />
+                              </div>
+                            </div>
+                            <span className="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-[var(--card-bg)] border border-[var(--card-border)] text-[var(--muted-text)] shrink-0">
+                              {currentQ.marks} {currentQ.marks === 1 ? 'mark' : 'marks'}
                             </span>
-                            <span className="pt-0.5">{q.questionText}</span>
                           </div>
 
-                          <div className="space-y-2 pl-7">
-                            {q.options?.map((opt: string, optIdx: number) => (
-                              <label
-                                key={optIdx}
-                                className={`flex items-center gap-3 p-2.5 rounded-lg border text-xs cursor-pointer transition-colors ${
-                                  selectedOpt === optIdx
-                                    ? 'bg-blue-50 dark:bg-blue-950/70 border-blue-500 text-blue-600 dark:text-blue-300 font-semibold'
-                                    : 'border-[var(--card-border)] hover:bg-[var(--card-bg)] text-[var(--foreground)]'
-                                }`}
-                              >
-                                <input
-                                  type="radio"
-                                  name={`question_${q.id}`}
-                                  checked={selectedOpt === optIdx}
-                                  onChange={() => handleOptionSelect(q.id, optIdx)}
-                                  className="w-4 h-4 text-blue-600 focus:ring-blue-500"
-                                />
-                                <span>{opt}</span>
-                              </label>
-                            ))}
+                          <div className="space-y-2.5 sm:pl-8">
+                            {currentQ.options?.map((opt: string, optIdx: number) => {
+                              const isSelected = studentAnswers[currentQ.id] === optIdx;
+                              return (
+                                <label
+                                  key={optIdx}
+                                  className={`flex items-start gap-3 p-3 rounded-xl border text-xs cursor-pointer transition-all ${
+                                    isSelected
+                                      ? 'bg-blue-50 dark:bg-blue-950/70 border-blue-500 text-blue-600 dark:text-blue-300 font-semibold shadow-sm'
+                                      : 'border-[var(--card-border)] hover:bg-[var(--card-bg)] text-[var(--foreground)]'
+                                  }`}
+                                >
+                                  <input
+                                    type="radio"
+                                    name={`question_${currentQ.id}`}
+                                    checked={isSelected}
+                                    onChange={() => handleOptionSelect(currentQ.id, optIdx)}
+                                    className="w-4 h-4 mt-0.5 text-blue-600 focus:ring-blue-500 shrink-0"
+                                  />
+                                  <span className="font-bold text-[var(--muted-text)] shrink-0 mt-0.5">
+                                    {String.fromCharCode(65 + optIdx)}.
+                                  </span>
+                                  <div className="flex-1 min-w-0">
+                                    <FormattedContent text={opt} inline />
+                                  </div>
+                                </label>
+                              );
+                            })}
                           </div>
                         </div>
-                      );
-                    })}
-                  </div>
+                      </div>
+                    )}
 
-                  {/* Submission Action */}
-                  <div className="pt-3 border-t border-[var(--card-border)] flex items-center justify-between">
-                    <span className="text-xs text-[var(--muted-text)]">
-                      Answered {Object.keys(studentAnswers).length} of {activeExam.questions?.length || 0} questions
-                    </span>
-                    <button
-                      onClick={handleSubmitExam}
-                      disabled={submittingExam}
-                      className="wls-btn-primary py-2 px-5 text-xs shadow-lg"
-                    >
-                      {submittingExam ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />}
-                      Submit Exam Now
-                    </button>
+                    {/* Pagination & Submission Footer */}
+                    <div className="pt-3.5 border-t border-[var(--card-border)] flex flex-col sm:flex-row items-center justify-between gap-3">
+                      <span className="text-xs text-[var(--muted-text)]">
+                        Answered <strong className="text-[var(--foreground)]">{answeredCount}</strong> of{' '}
+                        <strong className="text-[var(--foreground)]">{totalQuestions}</strong>
+                      </span>
+
+                      <div className="flex items-center gap-2 w-full sm:w-auto justify-end">
+                        <button
+                          type="button"
+                          onClick={() => setCurrentQuestionIdx((i) => Math.max(0, i - 1))}
+                          disabled={safeIdx === 0}
+                          className="wls-btn-secondary py-2 px-3.5 text-xs disabled:opacity-40"
+                        >
+                          <ChevronLeft className="w-4 h-4" /> Previous
+                        </button>
+
+                        {safeIdx < totalQuestions - 1 ? (
+                          <button
+                            type="button"
+                            onClick={() => setCurrentQuestionIdx((i) => Math.min(totalQuestions - 1, i + 1))}
+                            className="wls-btn-primary py-2 px-4 text-xs"
+                          >
+                            Next <ChevronRight className="w-4 h-4" />
+                          </button>
+                        ) : null}
+
+                        <button
+                          type="button"
+                          onClick={handleSubmitExam}
+                          disabled={submittingExam}
+                          className={`py-2 px-4 text-xs font-semibold rounded-xl inline-flex items-center gap-1.5 transition-all shadow-md ${
+                            safeIdx === totalQuestions - 1
+                              ? 'wls-btn-primary'
+                              : 'bg-emerald-600 hover:bg-emerald-700 text-white'
+                          }`}
+                        >
+                          {submittingExam ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />}
+                          Submit Exam
+                        </button>
+                      </div>
+                    </div>
                   </div>
                 </div>
-              </div>
-            )}
+              );
+            })()}
 
             {/* REVIEW MODAL */}
             {reviewData && (
               <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
-                <div className="wls-card max-w-2xl w-full p-6 space-y-4 max-h-[85vh] flex flex-col">
+                <div className="wls-card max-w-3xl w-full p-6 space-y-4 max-h-[88vh] flex flex-col">
                   <div className="flex items-center justify-between pb-3 border-b border-[var(--card-border)]">
                     <div>
-                      <h3 className="text-base font-bold text-[var(--foreground)]">Exam Review</h3>
+                      <h3 className="text-base font-bold text-[var(--foreground)]">
+                        Exam Review{reviewData.title ? ` — ${reviewData.title}` : ''}
+                      </h3>
                       <p className="text-xs text-emerald-500 font-bold">
-                        Score: {reviewData.attempt.score} / {reviewData.quiz.totalMarks} Marks
+                        Score: {reviewData.score ?? reviewData.attempt?.score ?? 0} /{' '}
+                        {reviewData.totalMarks ?? reviewData.quiz?.totalMarks ?? 0} Marks
                       </p>
                     </div>
                     <button
@@ -737,16 +819,17 @@ export default function StudentDashboardPage() {
 
                   <div className="flex-1 overflow-y-auto space-y-4 pr-1">
                     {reviewData.questions?.map((q: any, idx: number) => {
-                      const userAns = reviewData.attempt.answers?.[q.id];
-                      const isCorrect = userAns === q.correctOption;
+                      const userAns = q.selectedOption !== undefined ? q.selectedOption : reviewData.attempt?.answers?.[q.id];
 
                       return (
-                        <div key={q.id} className="p-4 rounded-xl border border-[var(--card-border)] bg-[var(--table-row-hover)] space-y-2">
+                        <div key={q.id} className="p-4 rounded-xl border border-[var(--card-border)] bg-[var(--table-row-hover)] space-y-2.5">
                           <div className="text-xs font-bold text-[var(--foreground)] flex items-start gap-2">
                             <span className="w-5 h-5 rounded-full bg-blue-500/20 text-blue-500 flex items-center justify-center text-[11px] shrink-0">
                               {idx + 1}
                             </span>
-                            <span className="pt-0.5">{q.questionText}</span>
+                            <div className="pt-0.5 flex-1 min-w-0">
+                              <FormattedContent text={q.questionText} />
+                            </div>
                           </div>
 
                           <div className="space-y-1.5 pl-7 text-xs">
@@ -757,17 +840,20 @@ export default function StudentDashboardPage() {
                               return (
                                 <div
                                   key={optIdx}
-                                  className={`p-2 rounded-lg border text-xs flex items-center justify-between ${
+                                  className={`p-2.5 rounded-lg border text-xs flex items-center justify-between gap-2 ${
                                     isThisCorrect
                                       ? 'bg-emerald-50 dark:bg-emerald-950/70 border-emerald-500 text-emerald-700 dark:text-emerald-300 font-bold'
                                       : isSelected && !isThisCorrect
                                       ? 'bg-red-50 dark:bg-red-950/70 border-red-500 text-red-700 dark:text-red-300 font-semibold'
-                                      : 'border-[var(--card-border)] opacity-60 text-[var(--foreground)]'
+                                      : 'border-[var(--card-border)] opacity-70 text-[var(--foreground)]'
                                   }`}
                                 >
-                                  <span>{opt}</span>
-                                  {isThisCorrect && <span className="text-[10px] uppercase font-bold">Correct Answer</span>}
-                                  {isSelected && !isThisCorrect && <span className="text-[10px] uppercase font-bold">Your Choice</span>}
+                                  <div className="flex items-start gap-2 min-w-0 flex-1">
+                                    <span className="font-bold shrink-0">{String.fromCharCode(65 + optIdx)}.</span>
+                                    <FormattedContent text={opt} inline />
+                                  </div>
+                                  {isThisCorrect && <span className="text-[10px] uppercase font-bold shrink-0">Correct Answer</span>}
+                                  {isSelected && !isThisCorrect && <span className="text-[10px] uppercase font-bold shrink-0">Your Choice</span>}
                                 </div>
                               );
                             })}

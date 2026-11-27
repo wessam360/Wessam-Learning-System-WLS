@@ -1,0 +1,522 @@
+'use client';
+
+import React, { useEffect, useRef, useState, useCallback } from 'react';
+import { useParams, useRouter } from 'next/navigation';
+import { FormattedContent } from '@/components/FormattedContent';
+import {
+  Timer,
+  ChevronLeft,
+  ChevronRight,
+  CheckCircle2,
+  AlertTriangle,
+  Loader2,
+  Maximize2,
+  ShieldAlert,
+  Lock,
+  ArrowRight,
+} from 'lucide-react';
+
+interface ExamQuestion {
+  id: string;
+  questionText: string;
+  options: string[];
+  marks: number;
+}
+
+interface ExamPayload {
+  id: string;
+  title: string;
+  className: string;
+  totalMarks: number;
+  durationMinutes: number | null;
+  expiresAt: string;
+  remainingSeconds: number;
+  savedAnswers: Record<string, number>;
+  questions: ExamQuestion[];
+}
+
+export default function SecureExamPage() {
+  const params = useParams();
+  const router = useRouter();
+  const quizId = String(params?.id || '');
+
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [exam, setExam] = useState<ExamPayload | null>(null);
+  const [answers, setAnswers] = useState<Record<string, number>>({});
+  const [currentIdx, setCurrentIdx] = useState(0);
+  const [remainingSeconds, setRemainingSeconds] = useState(0);
+  const [submitting, setSubmitting] = useState(false);
+  const [submittedResult, setSubmittedResult] = useState<{ score: number; totalMarks: number } | null>(null);
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  const [tabWarnings, setTabWarnings] = useState(0);
+  const [savingIndicator, setSavingIndicator] = useState(false);
+
+  const answersRef = useRef<Record<string, number>>({});
+  const submittingRef = useRef(false);
+
+  useEffect(() => {
+    answersRef.current = answers;
+  }, [answers]);
+
+  const formatTimer = (totalSec: number) => {
+    const hrs = Math.floor(totalSec / 3600);
+    const mins = Math.floor((totalSec % 3600) / 60);
+    const secs = totalSec % 60;
+    if (hrs > 0) {
+      return `${hrs}:${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
+    }
+    return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
+  };
+
+  const enterFullscreen = useCallback(async () => {
+    try {
+      if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
+        await document.documentElement.requestFullscreen();
+      }
+    } catch {
+      // Browser may block fullscreen outside user gesture; user can click the banner button
+    }
+  }, []);
+
+  const exitFullscreenSafe = useCallback(async () => {
+    try {
+      if (document.fullscreenElement && document.exitFullscreen) {
+        await document.exitFullscreen();
+      }
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  const submitExam = useCallback(async () => {
+    if (!quizId || submittingRef.current) return;
+    submittingRef.current = true;
+    setSubmitting(true);
+    setError(null);
+
+    try {
+      const res = await fetch(`/api/student/quizzes/${quizId}/attempt`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ answers: answersRef.current }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed to submit exam.');
+
+      await exitFullscreenSafe();
+      setSubmittedResult({
+        score: data.score,
+        totalMarks: data.totalMarks,
+      });
+    } catch (err: any) {
+      setError(err.message || 'Submission failed.');
+      submittingRef.current = false;
+    } finally {
+      setSubmitting(false);
+    }
+  }, [quizId, exitFullscreenSafe]);
+
+  // Load or resume persistent exam session
+  useEffect(() => {
+    if (!quizId) return;
+    let active = true;
+
+    const loadSession = async () => {
+      setLoading(true);
+      setError(null);
+      try {
+        const res = await fetch(`/api/student/quizzes/${quizId}/attempt`, {
+          cache: 'no-store',
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          throw new Error(data.error || 'Unable to load exam session.');
+        }
+        if (!active) return;
+
+        const payload: ExamPayload = data.quiz;
+        setExam(payload);
+        setAnswers(payload.savedAnswers || {});
+        answersRef.current = payload.savedAnswers || {};
+
+        const secsLeft = Math.max(
+          0,
+          Math.floor((new Date(payload.expiresAt).getTime() - Date.now()) / 1000)
+        );
+        setRemainingSeconds(secsLeft);
+        enterFullscreen();
+      } catch (err: any) {
+        if (active) setError(err.message);
+      } finally {
+        if (active) setLoading(false);
+      }
+    };
+
+    loadSession();
+    return () => {
+      active = false;
+    };
+  }, [quizId, enterFullscreen]);
+
+  // Server-anchored countdown timer (cannot drift or reset on reload)
+  useEffect(() => {
+    if (!exam || submittedResult) return;
+
+    const tick = () => {
+      const secsLeft = Math.max(
+        0,
+        Math.floor((new Date(exam.expiresAt).getTime() - Date.now()) / 1000)
+      );
+      setRemainingSeconds(secsLeft);
+      if (secsLeft <= 0 && !submittingRef.current) {
+        submitExam();
+      }
+    };
+
+    tick();
+    const interval = setInterval(tick, 1000);
+    return () => clearInterval(interval);
+  }, [exam, submittedResult, submitExam]);
+
+  // Lock navigation: prevent Back button, accidental reload, keyboard refresh, and track tab switches
+  useEffect(() => {
+    if (!exam || submittedResult) return;
+
+    // 1. Lock browser Back button
+    window.history.pushState(null, '', window.location.href);
+    const handlePopState = () => {
+      window.history.pushState(null, '', window.location.href);
+    };
+    window.addEventListener('popstate', handlePopState);
+
+    // 2. Warn/block reload or tab close
+    const handleBeforeUnload = (e: BeforeUnloadEvent) => {
+      if (!submittingRef.current) {
+        e.preventDefault();
+        e.returnValue = '';
+      }
+    };
+    window.addEventListener('beforeunload', handleBeforeUnload);
+
+    // 3. Block refresh/back keyboard shortcuts
+    const handleKeyDown = (e: KeyboardEvent) => {
+      const key = e.key.toLowerCase();
+      if (
+        e.key === 'F5' ||
+        ((e.ctrlKey || e.metaKey) && (key === 'r' || key === 'w')) ||
+        (e.altKey && e.key === 'ArrowLeft')
+      ) {
+        e.preventDefault();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+
+    // 4. Track fullscreen state
+    const handleFullscreenChange = () => {
+      setIsFullscreen(!!document.fullscreenElement);
+    };
+    setIsFullscreen(!!document.fullscreenElement);
+    document.addEventListener('fullscreenchange', handleFullscreenChange);
+
+    // 5. Track tab switching / window hiding
+    const handleVisibilityChange = () => {
+      if (document.hidden && !submittingRef.current) {
+        setTabWarnings((prev) => prev + 1);
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+
+    return () => {
+      window.removeEventListener('popstate', handlePopState);
+      window.removeEventListener('beforeunload', handleBeforeUnload);
+      window.removeEventListener('keydown', handleKeyDown);
+      document.removeEventListener('fullscreenchange', handleFullscreenChange);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
+  }, [exam, submittedResult]);
+
+  // Select option + immediately persist to server so reloads restore exact progress
+  const handleSelectOption = async (questionId: string, optionIndex: number) => {
+    const updated = { ...answersRef.current, [questionId]: optionIndex };
+    setAnswers(updated);
+    answersRef.current = updated;
+
+    setSavingIndicator(true);
+    try {
+      await fetch(`/api/student/quizzes/${quizId}/attempt`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ answers: updated }),
+      });
+    } catch {
+      // Non-fatal; final POST still sends full answersRef.current
+    } finally {
+      setSavingIndicator(false);
+    }
+  };
+
+  if (loading) {
+    return (
+      <div className="min-h-screen w-full flex flex-col items-center justify-center gap-3 bg-[var(--background)] p-6">
+        <Loader2 className="w-8 h-8 animate-spin text-blue-500" />
+        <p className="text-sm font-medium text-[var(--muted-text)]">
+          Loading secure exam session...
+        </p>
+      </div>
+    );
+  }
+
+  if (error && !exam) {
+    return (
+      <div className="min-h-screen w-full flex items-center justify-center bg-[var(--background)] p-6">
+        <div className="wls-card max-w-md w-full p-7 text-center space-y-4">
+          <div className="w-12 h-12 rounded-2xl bg-red-500/15 text-red-500 flex items-center justify-center mx-auto">
+            <ShieldAlert className="w-6 h-6" />
+          </div>
+          <h2 className="text-lg font-bold text-[var(--foreground)]">Exam Session Unavailable</h2>
+          <p className="text-xs text-[var(--muted-text)] leading-relaxed">{error}</p>
+          <button
+            type="button"
+            onClick={() => router.replace('/student/dashboard')}
+            className="wls-btn-primary w-full py-2.5 text-xs"
+          >
+            Return to Student Dashboard <ArrowRight className="w-4 h-4" />
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  if (submittedResult) {
+    return (
+      <div className="min-h-screen w-full flex items-center justify-center bg-[var(--background)] p-6">
+        <div className="wls-card max-w-md w-full p-8 text-center space-y-5">
+          <div className="w-14 h-14 rounded-2xl bg-emerald-500/15 text-emerald-500 flex items-center justify-center mx-auto">
+            <CheckCircle2 className="w-8 h-8" />
+          </div>
+          <div>
+            <h2 className="text-xl font-bold text-[var(--foreground)]">Exam Submitted</h2>
+            <p className="text-xs text-[var(--muted-text)] mt-1">{exam?.title}</p>
+          </div>
+          <div className="p-4 rounded-xl bg-[var(--table-header)] border border-[var(--card-border)]">
+            <span className="text-xs text-[var(--muted-text)]">Your Auto-Graded Score</span>
+            <div className="text-3xl font-extrabold text-emerald-500 mt-1">
+              {submittedResult.score} / {submittedResult.totalMarks}
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => router.replace('/student/dashboard')}
+            className="wls-btn-primary w-full py-2.5 text-xs"
+          >
+            Back to Dashboard <ArrowRight className="w-4 h-4" />
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  if (!exam) return null;
+
+  const totalQuestions = exam.questions.length;
+  const safeIdx = Math.min(currentIdx, Math.max(0, totalQuestions - 1));
+  const currentQ = exam.questions[safeIdx];
+  const answeredCount = Object.keys(answers).length;
+  const isUrgent = remainingSeconds <= 60;
+  const isWarning = remainingSeconds > 60 && remainingSeconds <= 300;
+
+  return (
+    <div
+      className="min-h-screen w-full flex flex-col bg-[var(--background)] select-none"
+      onContextMenu={(e) => e.preventDefault()}
+    >
+      {/* Top Secure Exam Header */}
+      <header className="sticky top-0 z-30 border-b border-[var(--card-border)] bg-[var(--sidebar-bg)] px-4 sm:px-8 py-3.5">
+        <div className="max-w-5xl mx-auto flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-9 h-9 rounded-xl bg-blue-600/15 border border-blue-500/30 flex items-center justify-center text-blue-500 shrink-0">
+              <Lock className="w-4 h-4" />
+            </div>
+            <div className="min-w-0">
+              <h1 className="text-sm sm:text-base font-bold text-[var(--foreground)] truncate">
+                {exam.title}
+              </h1>
+              <p className="text-[11px] text-[var(--muted-text)]">
+                {exam.className} • Question {safeIdx + 1} of {totalQuestions} • {exam.totalMarks} Marks
+                {savingIndicator ? ' • Saving...' : ' • Auto-saved'}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2.5 self-start sm:self-auto">
+            {!isFullscreen && (
+              <button
+                type="button"
+                onClick={enterFullscreen}
+                className="wls-btn-secondary py-1.5 px-3 text-xs"
+                title="Enter Fullscreen Mode"
+              >
+                <Maximize2 className="w-3.5 h-3.5 text-blue-500" />
+                Fullscreen
+              </button>
+            )}
+            <div
+              className={`flex items-center gap-2 px-3.5 py-2 rounded-xl border font-mono font-bold text-sm ${
+                isUrgent
+                  ? 'bg-red-500/15 border-red-500/50 text-red-500 animate-pulse'
+                  : isWarning
+                  ? 'bg-amber-500/15 border-amber-500/40 text-amber-500'
+                  : 'bg-blue-500/10 border-blue-500/30 text-blue-500'
+              }`}
+            >
+              <Timer className="w-4 h-4" />
+              {formatTimer(remainingSeconds)}
+            </div>
+          </div>
+        </div>
+      </header>
+
+      {/* Security / Proctoring Warnings */}
+      {(tabWarnings > 0 || error) && (
+        <div className="max-w-5xl w-full mx-auto px-4 sm:px-8 pt-4 space-y-2">
+          {tabWarnings > 0 && (
+            <div className="p-3 rounded-xl bg-amber-500/15 border border-amber-500/40 text-amber-600 dark:text-amber-400 text-xs font-semibold flex items-center gap-2">
+              <AlertTriangle className="w-4 h-4 shrink-0" />
+              Proctoring Notice: Tab or window switch detected ({tabWarnings}x). Stay on the exam screen; your timer continues running on the server.
+            </div>
+          )}
+          {error && (
+            <div className="p-3 rounded-xl bg-red-500/15 border border-red-500/40 text-red-500 text-xs font-semibold flex items-center gap-2">
+              <ShieldAlert className="w-4 h-4 shrink-0" />
+              {error}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Main Paginated Exam Workspace */}
+      <main className="flex-1 max-w-5xl w-full mx-auto px-4 sm:px-8 py-6 flex flex-col gap-5">
+        {/* Question Navigator Pills */}
+        {totalQuestions > 1 && (
+          <div className="wls-card p-3.5 flex flex-wrap gap-1.5">
+            {exam.questions.map((q, idx) => {
+              const isCurrent = idx === safeIdx;
+              const isAnswered = answers[q.id] !== undefined;
+              return (
+                <button
+                  key={q.id}
+                  type="button"
+                  onClick={() => setCurrentIdx(idx)}
+                  className={`w-8 h-8 rounded-lg text-xs font-bold transition-all border ${
+                    isCurrent
+                      ? 'bg-blue-600 text-white border-blue-600 ring-2 ring-blue-500/30'
+                      : isAnswered
+                      ? 'bg-emerald-500/15 text-emerald-500 border-emerald-500/40 hover:bg-emerald-500/25'
+                      : 'bg-[var(--table-header)] text-[var(--muted-text)] border-[var(--card-border)] hover:border-blue-400/50 hover:text-[var(--foreground)]'
+                  }`}
+                >
+                  {idx + 1}
+                </button>
+              );
+            })}
+          </div>
+        )}
+
+        {/* Active Question Card */}
+        {currentQ && (
+          <div className="wls-card p-5 sm:p-7 space-y-5 flex-1">
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-start gap-3 flex-1 min-w-0">
+                <span className="w-7 h-7 rounded-full bg-blue-500/20 text-blue-500 flex items-center justify-center text-xs font-bold shrink-0 mt-0.5">
+                  {safeIdx + 1}
+                </span>
+                <div className="text-sm sm:text-base font-semibold text-[var(--foreground)] flex-1 min-w-0">
+                  <FormattedContent text={currentQ.questionText} />
+                </div>
+              </div>
+              <span className="text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-[var(--table-header)] border border-[var(--card-border)] text-[var(--muted-text)] shrink-0">
+                {currentQ.marks} {currentQ.marks === 1 ? 'mark' : 'marks'}
+              </span>
+            </div>
+
+            <div className="space-y-3 sm:pl-10">
+              {currentQ.options.map((opt, optIdx) => {
+                const isSelected = answers[currentQ.id] === optIdx;
+                return (
+                  <label
+                    key={optIdx}
+                    className={`flex items-start gap-3 p-3.5 rounded-xl border text-xs sm:text-sm cursor-pointer transition-all ${
+                      isSelected
+                        ? 'bg-blue-50 dark:bg-blue-950/70 border-blue-500 text-blue-600 dark:text-blue-300 font-semibold shadow-sm'
+                        : 'border-[var(--card-border)] hover:bg-[var(--table-row-hover)] text-[var(--foreground)]'
+                    }`}
+                  >
+                    <input
+                      type="radio"
+                      name={`exam_q_${currentQ.id}`}
+                      checked={isSelected}
+                      onChange={() => handleSelectOption(currentQ.id, optIdx)}
+                      className="w-4 h-4 mt-0.5 text-blue-600 focus:ring-blue-500 shrink-0"
+                    />
+                    <span className="font-bold text-[var(--muted-text)] shrink-0 mt-0.5">
+                      {String.fromCharCode(65 + optIdx)}.
+                    </span>
+                    <div className="flex-1 min-w-0">
+                      <FormattedContent text={opt} inline />
+                    </div>
+                  </label>
+                );
+              })}
+            </div>
+          </div>
+        )}
+      </main>
+
+      {/* Bottom Sticky Pagination & Submit Bar */}
+      <footer className="sticky bottom-0 z-30 border-t border-[var(--card-border)] bg-[var(--sidebar-bg)] px-4 sm:px-8 py-3.5">
+        <div className="max-w-5xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-3">
+          <span className="text-xs text-[var(--muted-text)]">
+            Answered <strong className="text-[var(--foreground)]">{answeredCount}</strong> of{' '}
+            <strong className="text-[var(--foreground)]">{totalQuestions}</strong> questions
+          </span>
+
+          <div className="flex items-center gap-2.5 w-full sm:w-auto justify-end">
+            <button
+              type="button"
+              onClick={() => setCurrentIdx((i) => Math.max(0, i - 1))}
+              disabled={safeIdx === 0}
+              className="wls-btn-secondary py-2 px-4 text-xs disabled:opacity-40"
+            >
+              <ChevronLeft className="w-4 h-4" /> Previous
+            </button>
+
+            {safeIdx < totalQuestions - 1 && (
+              <button
+                type="button"
+                onClick={() => setCurrentIdx((i) => Math.min(totalQuestions - 1, i + 1))}
+                className="wls-btn-primary py-2 px-4 text-xs"
+              >
+                Next <ChevronRight className="w-4 h-4" />
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={submitExam}
+              disabled={submitting}
+              className={`py-2 px-5 text-xs font-semibold rounded-xl inline-flex items-center gap-1.5 transition-all shadow-md ${
+                safeIdx === totalQuestions - 1
+                  ? 'wls-btn-primary'
+                  : 'bg-emerald-600 hover:bg-emerald-700 text-white'
+              }`}
+            >
+              {submitting ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />}
+              Submit Exam
+            </button>
+          </div>
+        </div>
+      </footer>
+    </div>
+  );
+}

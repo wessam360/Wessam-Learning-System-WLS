@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
+import { FormattedContent } from '@/components/FormattedContent';
 import {
   UserCheck,
   BookOpen,
@@ -27,6 +28,7 @@ import {
   Calendar,
   Layers,
   ChevronRight,
+  Upload,
 } from 'lucide-react';
 
 interface ClassItem {
@@ -69,7 +71,12 @@ export default function TrainerDashboardPage() {
   const [parsedQuestions, setParsedQuestions] = useState<ParsedQuestion[]>([]);
   const [creatingQuiz, setCreatingQuiz] = useState(false);
   const [marksPerQuestion, setMarksPerQuestion] = useState(1);
+  const [questionsToDraw, setQuestionsToDraw] = useState<string>(''); // empty = all; number = random subset per student
+  const [durationMinutes, setDurationMinutes] = useState<string>('30'); // exam timer in minutes
   const [parseError, setParseError] = useState<string | null>(null);
+  const [quizInputMode, setQuizInputMode] = useState<'text' | 'excel'>('text');
+  const [quizExcelFileName, setQuizExcelFileName] = useState('');
+  const [parsingExcel, setParsingExcel] = useState(false);
   // Which parsed question is expanded in preview
   const [expandedQ, setExpandedQ] = useState<number | null>(null);
 
@@ -176,7 +183,8 @@ export default function TrainerDashboardPage() {
     let qText = '';
     const opts: string[] = [];
     let correct = 0;
-    let hasAnswer = false;
+    let inCodeFence = false;
+    let inOptions = false;
 
     const flush = () => {
       if (qText && opts.length >= 2) {
@@ -190,7 +198,8 @@ export default function TrainerDashboardPage() {
       qText = '';
       opts.length = 0;
       correct = 0;
-      hasAnswer = false;
+      inCodeFence = false;
+      inOptions = false;
     };
 
     const optionLetterToIdx = (letter: string): number => {
@@ -203,69 +212,163 @@ export default function TrainerDashboardPage() {
     };
 
     for (let i = 0; i < lines.length; i++) {
-      const raw = lines[i];
-      const line = raw.trim();
-      if (!line) continue; // skip blank lines between blocks
+      const rawLine = lines[i];
+      const line = rawLine.trim();
+
+      // Track fenced code blocks (``` ... ```) so lines inside code aren't treated as options/questions
+      if (line.startsWith('```')) {
+        inCodeFence = !inCodeFence;
+        qText = qText ? `${qText}\n${rawLine.trimEnd()}` : rawLine.trimEnd();
+        continue;
+      }
+      if (inCodeFence) {
+        qText = qText ? `${qText}\n${rawLine.trimEnd()}` : rawLine.trimEnd();
+        continue;
+      }
+
+      if (!line) continue; // skip blank lines outside code blocks
 
       // --- Answer key line ---
       const ansMatch = line.match(/^(?:answer|ans|correct(?:\s+answer)?|key)\s*[:.)]?\s*([A-Da-d1-4])\b/i);
       if (ansMatch) {
         correct = optionLetterToIdx(ansMatch[1]);
-        hasAnswer = true;
         continue;
       }
 
       // --- Option line: A) / A. / A- / (A) ---
       const optMatch = line.match(/^[(\[]?\s*([A-Da-d])\s*[).\-\]]\s+(.+)/);
       if (optMatch) {
+        inOptions = true;
         opts.push(optMatch[2].trim());
         continue;
       }
 
       // --- Question line: 1. / 1) / Q1. / Q1) / Q. ---
       const qMatch = line.match(/^(?:Q\s*\.?\s*\d*\s*[.):]?\s*|\d+\s*[.):\-]\s*|Q\d+\s*[.):\-]\s*)/i);
-      if (qMatch) {
+      if (qMatch && (inOptions || !qText)) {
         // Start of new question — flush previous
         if (qText) flush();
-        // Strip leading numbering
         let text = line.replace(/^(?:Q\s*\.?\s*\d*\s*[.):]?\s*|\d+\s*[.):\-]\s*|Q\d+\s*[.):\-]\s*)/i, '').trim();
-        // Check for inline answer marker at end e.g. "(Answer: A)"
         const inlineAns = text.match(/\(?(?:answer|ans|correct|key)\s*[:.]\s*([A-Da-d1-4])\)?$/i);
         if (inlineAns) {
           correct = optionLetterToIdx(inlineAns[1]);
-          hasAnswer = true;
           text = text.replace(/\(?(?:answer|ans|correct|key)\s*[:.]\s*[A-Da-d1-4]\)?/i, '').trim();
         }
         qText = text;
         continue;
       }
 
-      // --- Continuation of previous question text (if no qText yet, treat as qText) ---
-      if (!qText) {
-        qText = line;
+      // --- Multi-line question / code snippet continuation before options ---
+      if (!inOptions) {
+        qText = qText ? `${qText}\n${rawLine.trimEnd()}` : rawLine.trimEnd();
       }
     }
     // Flush last question
     flush();
 
-    return results.slice(0, 50);
+    return results;
   };
 
   const handleTextPromptChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
     const val = e.target.value;
     setQuizTextPrompt(val);
-    setParsedQuestions(parseRawTextToQuestions(val));
+    const parsed = parseRawTextToQuestions(val);
+    setParsedQuestions(parsed);
+    setParseError(parsed.length === 0 && val.trim().length > 20
+      ? 'No questions detected. Check the format hint below.'
+      : null);
+  };
+
+  const handleCorrectOptionChange = (qIdx: number, optIdx: number) => {
+    setParsedQuestions((prev) =>
+      prev.map((q, i) => i === qIdx ? { ...q, correctOption: optIdx } : q)
+    );
+  };
+
+  const handleRemoveQuestion = (qIdx: number) => {
+    setParsedQuestions((prev) => prev.filter((_, i) => i !== qIdx));
+  };
+
+  const handleQuizExcelUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setQuizExcelFileName(file.name);
+    setParsingExcel(true);
+    setParseError(null);
+    setParsedQuestions([]);
+
+    try {
+      const formData = new FormData();
+      formData.append('file', file);
+
+      const res = await fetch('/api/trainer/quizzes/parse-excel', {
+        method: 'POST',
+        body: formData,
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed to parse Excel MCQ file.');
+      setParsedQuestions(data.questions || []);
+    } catch (err: any) {
+      setParseError(err.message || 'Failed to parse Excel file.');
+      setParsedQuestions([]);
+    } finally {
+      setParsingExcel(false);
+      e.target.value = '';
+    }
+  };
+
+  const downloadSampleMcqExcel = () => {
+    window.location.href = '/api/trainer/quizzes/parse-excel';
   };
 
   const handleCreateQuiz = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedClassId || !quizTitle.trim() || parsedQuestions.length === 0) {
-      setError('Please provide a title, opening/closing dates, and at least 1 formatted question.');
+    if (!selectedClassId || !quizTitle.trim()) {
+      setError('Please select a class and enter a quiz title.');
       return;
     }
+    if (parsedQuestions.length === 0) {
+      setError('No questions found. Please paste questions or upload a valid Excel/CSV MCQ file.');
+      return;
+    }
+    if (!openingTime || !closingTime) {
+      setError('Please set both Opening Time and Closing Time.');
+      return;
+    }
+    if (new Date(closingTime) <= new Date(openingTime)) {
+      setError('Closing time must be after opening time.');
+      return;
+    }
+
+    const drawCount = questionsToDraw.trim() ? Number(questionsToDraw) : null;
+    if (drawCount !== null && (isNaN(drawCount) || drawCount < 1)) {
+      setError('Questions per student must be at least 1 (or leave blank for all).');
+      return;
+    }
+    if (drawCount !== null && drawCount > parsedQuestions.length) {
+      setError(`You asked to select ${drawCount} random MCQs, but only ${parsedQuestions.length} MCQs are loaded.`);
+      return;
+    }
+
+    const parsedDur = durationMinutes.trim() ? Number(durationMinutes) : null;
+    if (parsedDur !== null && (isNaN(parsedDur) || parsedDur < 1)) {
+      setError('Duration (minutes) must be at least 1, or leave blank for closing-time limit.');
+      return;
+    }
+
     setCreatingQuiz(true);
     setError(null);
     try {
+      const questionsToSend = parsedQuestions.map((q) => ({
+        ...q,
+        marks: quizInputMode === 'excel' ? (q.marks || marksPerQuestion) : marksPerQuestion,
+      }));
+      const poolMarks = questionsToSend.reduce((sum, q) => sum + Number(q.marks || 1), 0);
+      const effectiveDraw = drawCount && drawCount < questionsToSend.length ? drawCount : null;
+      const totalQuizMarks = effectiveDraw
+        ? Math.round((poolMarks / questionsToSend.length) * effectiveDraw * 100) / 100
+        : poolMarks;
+
       const res = await fetch('/api/trainer/quizzes', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -274,19 +377,29 @@ export default function TrainerDashboardPage() {
           title: quizTitle.trim(),
           openingTime,
           closingTime,
-          totalMarks: parsedQuestions.length * 5,
-          questions: parsedQuestions,
+          totalMarks: totalQuizMarks,
+          questionsPerStudent: effectiveDraw,
+          durationMinutes: parsedDur,
+          questions: questionsToSend,
         }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Failed to create quiz');
-      setSuccess(`Quiz "${data.quiz.title}" created with ${data.quiz.questions.length} MCQs!`);
+      const servedMsg = effectiveDraw
+        ? ` (${effectiveDraw} randomly selected per student from ${data.quiz.questions.length} pool)`
+        : '';
+      setSuccess(`Quiz "${data.quiz.title}" created with ${data.quiz.questions.length} MCQs${servedMsg}! Total: ${data.quiz.totalMarks} marks`);
       setShowQuizModal(false);
       setQuizTitle('');
       setOpeningTime('');
       setClosingTime('');
       setQuizTextPrompt('');
+      setQuizExcelFileName('');
       setParsedQuestions([]);
+      setMarksPerQuestion(1);
+      setQuestionsToDraw('');
+      setDurationMinutes('30');
+      setExpandedQ(null);
       fetchClassDetails(selectedClassId);
     } catch (err: any) {
       setError(err.message);
@@ -723,12 +836,21 @@ export default function TrainerDashboardPage() {
                             <Clock className="w-3.5 h-3.5 text-red-500" />
                             <span>Closes: {new Date(quiz.closingTime).toLocaleString()}</span>
                           </div>
+                          {quiz.durationMinutes && (
+                            <div className="flex items-center gap-1.5 text-emerald-600 dark:text-emerald-400 font-medium">
+                              <Clock className="w-3.5 h-3.5" />
+                              <span>Test Timer: {quiz.durationMinutes} mins</span>
+                            </div>
+                          )}
                         </div>
                       </div>
 
                       <div className="pt-3.5 border-t border-[var(--card-border)] flex items-center justify-between text-xs font-semibold">
                         <span className="text-blue-500">
-                          {quiz.questions?.length || 0} Questions ({quiz.totalMarks} Marks)
+                          {quiz.questionsPerStudent && quiz.questionsPerStudent < (quiz.questions?.length || 0)
+                            ? `${quiz.questionsPerStudent} / ${quiz.questions?.length} Questions (Random Draw)`
+                            : `${quiz.questions?.length || 0} Questions`}{' '}
+                          ({quiz.totalMarks} Marks)
                         </span>
                         <span className="text-[var(--muted-text)]">
                           {quiz._count?.attempts || 0} Submissions
@@ -742,41 +864,77 @@ export default function TrainerDashboardPage() {
 
             {/* Create Quiz Modal with Text-to-MCQ Engine */}
             {showQuizModal && (
-              <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
-                <div className="wls-card max-w-3xl w-full p-6 sm:p-7 space-y-5 max-h-[85vh] flex flex-col shadow-2xl">
+              <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-start justify-center p-4 overflow-y-auto">
+                <div className="wls-card max-w-3xl w-full p-6 sm:p-7 space-y-5 shadow-2xl my-8">
                   <div className="flex items-center justify-between pb-3.5 border-b border-[var(--card-border)]">
                     <div>
                       <h3 className="text-base font-bold text-[var(--foreground)] flex items-center gap-2">
-                        <Sparkles className="w-5 h-5 text-blue-500" /> Text-to-MCQ Automated Quiz Engine
+                        <Sparkles className="w-5 h-5 text-blue-500" /> Text-to-MCQ Quiz Engine
                       </h3>
-                      <p className="text-xs text-[var(--muted-text)]">
-                        Paste up to 50 raw text questions with options and answer keys
+                      <p className="text-xs text-[var(--muted-text)] mt-0.5">
+                        Paste questions in any numbered format — parser auto-detects options &amp; answers
                       </p>
                     </div>
                     <button
-                      onClick={() => setShowQuizModal(false)}
+                      type="button"
+                      onClick={() => { setShowQuizModal(false); setParseError(null); }}
                       className="text-[var(--muted-text)] hover:text-[var(--foreground)] p-1.5 rounded-lg"
                     >
                       <X className="w-5 h-5" />
                     </button>
                   </div>
 
-                  <form onSubmit={handleCreateQuiz} className="flex-1 overflow-y-auto space-y-4 pr-1">
-                    <div>
-                      <label className="text-xs font-semibold text-[var(--foreground)]">Quiz Title</label>
-                      <input
-                        type="text"
-                        placeholder="e.g. Midterm Evaluation: System Architecture & Algorithms"
-                        value={quizTitle}
-                        onChange={(e) => setQuizTitle(e.target.value)}
-                        className="wls-input w-full mt-1.5 text-xs"
-                        required
-                      />
-                    </div>
-
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                  <form onSubmit={handleCreateQuiz} className="space-y-5">
+                    <div className="grid grid-cols-1 sm:grid-cols-4 gap-3.5">
+                      <div className="sm:col-span-2">
+                        <label className="text-xs font-semibold text-[var(--foreground)]">Quiz Title *</label>
+                        <input
+                          type="text"
+                          placeholder="e.g. Week 3 — Database Design MCQ"
+                          value={quizTitle}
+                          onChange={(e) => setQuizTitle(e.target.value)}
+                          className="wls-input w-full mt-1.5 text-xs"
+                          required
+                        />
+                      </div>
                       <div>
-                        <label className="text-xs font-semibold text-[var(--foreground)]">Opening Time (Exam Lock)</label>
+                        <label className="text-xs font-semibold text-[var(--foreground)]">
+                          Questions / Student
+                        </label>
+                        <input
+                          type="number"
+                          min={1}
+                          max={parsedQuestions.length || undefined}
+                          placeholder={parsedQuestions.length > 0 ? `All (${parsedQuestions.length})` : 'All (Random)'}
+                          value={questionsToDraw}
+                          onChange={(e) => setQuestionsToDraw(e.target.value)}
+                          className="wls-input w-full mt-1.5 text-xs"
+                          title="Leave blank to give all questions, or enter a number to randomly select that many MCQs per student"
+                        />
+                      </div>
+                      <div>
+                        <label className="text-xs font-semibold text-[var(--foreground)]">Marks / Question</label>
+                        <input
+                          type="number"
+                          min={1}
+                          max={100}
+                          value={marksPerQuestion}
+                          onChange={(e) => setMarksPerQuestion(Number(e.target.value) || 1)}
+                          className="wls-input w-full mt-1.5 text-xs"
+                        />
+                      </div>
+                    </div>
+                    {parsedQuestions.length > 0 && (
+                      <p className="text-[11px] text-[var(--muted-text)] -mt-2">
+                        {questionsToDraw.trim() && Number(questionsToDraw) > 0 && Number(questionsToDraw) < parsedQuestions.length
+                          ? `🎲 Random Draw Active: Each student will receive ${Number(questionsToDraw)} randomly selected MCQs out of the ${parsedQuestions.length}-question pool.`
+                          : `All ${parsedQuestions.length} MCQs will be served to every student. Enter a smaller number in "Questions / Student" to draw randomly.`}
+                      </p>
+                    )}
+
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+                      <div>
+                        <label className="text-xs font-semibold text-[var(--foreground)]">Opening Time *</label>
                         <input
                           type="datetime-local"
                           value={openingTime}
@@ -786,7 +944,7 @@ export default function TrainerDashboardPage() {
                         />
                       </div>
                       <div>
-                        <label className="text-xs font-semibold text-[var(--foreground)]">Closing Time (Deadline Lock)</label>
+                        <label className="text-xs font-semibold text-[var(--foreground)]">Closing Time *</label>
                         <input
                           type="datetime-local"
                           value={closingTime}
@@ -795,53 +953,225 @@ export default function TrainerDashboardPage() {
                           required
                         />
                       </div>
-                    </div>
-
-                    {/* Raw Text MCQ Parser Dropzone */}
-                    <div>
-                      <div className="flex items-center justify-between">
-                        <label className="text-xs font-semibold text-[var(--foreground)]">
-                          Paste Raw MCQ Text (Up to 50 Questions)
-                        </label>
-                        <span className="text-[10px] font-mono text-blue-500 font-bold">
-                          {parsedQuestions.length} parsed successfully
-                        </span>
+                      <div>
+                        <label className="text-xs font-semibold text-[var(--foreground)]">Test Duration (Mins)</label>
+                        <input
+                          type="number"
+                          min={1}
+                          max={600}
+                          placeholder="e.g. 30 (blank = until close)"
+                          value={durationMinutes}
+                          onChange={(e) => setDurationMinutes(e.target.value)}
+                          className="wls-input w-full mt-1.5 text-xs"
+                        />
                       </div>
-                      <textarea
-                        rows={7}
-                        placeholder={`1. What is ACID in relational databases?
-A) Atomicity, Consistency, Isolation, Durability
-B) Automated Code Integration Deployment
-C) Advanced Cloud Infrastructure Design
-D) Asynchronous Cache Index Directory
-Answer: A
-
-2. Which SQL clause guarantees transaction atomicity?
-A) COMMIT / ROLLBACK
-B) SELECT DISTINCT
-C) GROUP BY
-D) DROP INDEX
-Answer: A`}
-                        value={quizTextPrompt}
-                        onChange={handleTextPromptChange}
-                        className="wls-input w-full mt-1.5 font-mono text-xs leading-relaxed"
-                        required
-                      />
                     </div>
 
-                    {/* Live Parser Preview */}
+                    {/* Input Mode Toggle */}
+                    <div className="flex rounded-xl overflow-hidden border border-[var(--card-border)] text-xs font-semibold">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setQuizInputMode('text');
+                          setParseError(null);
+                          setParsedQuestions(parseRawTextToQuestions(quizTextPrompt));
+                        }}
+                        className={`flex-1 py-2.5 flex items-center justify-center gap-1.5 transition-colors ${
+                          quizInputMode === 'text'
+                            ? 'bg-blue-600 text-white'
+                            : 'bg-[var(--card-bg)] text-[var(--muted-text)] hover:bg-[var(--table-header)]'
+                        }`}
+                      >
+                        <FileText className="w-3.5 h-3.5" /> Paste Raw Text
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setQuizInputMode('excel');
+                          setParseError(null);
+                          setParsedQuestions([]);
+                          setQuizExcelFileName('');
+                        }}
+                        className={`flex-1 py-2.5 flex items-center justify-center gap-1.5 transition-colors border-l border-[var(--card-border)] ${
+                          quizInputMode === 'excel'
+                            ? 'bg-blue-600 text-white'
+                            : 'bg-[var(--card-bg)] text-[var(--muted-text)] hover:bg-[var(--table-header)]'
+                        }`}
+                      >
+                        <FileSpreadsheet className="w-3.5 h-3.5" /> Upload Excel / CSV
+                      </button>
+                    </div>
+
+                    {quizInputMode === 'text' ? (
+                      <>
+                        <div className="p-3.5 rounded-xl bg-[var(--table-header)] border border-[var(--card-border)] text-[11px] font-mono text-[var(--muted-text)] leading-relaxed">
+                          <p className="font-semibold text-[var(--foreground)] font-sans mb-1.5">Accepted format (blank lines between Qs optional):</p>
+                          <p>1. Question text &nbsp;<span className="opacity-50">or</span>&nbsp; Q1) Question text</p>
+                          <p>A) Option &nbsp;<span className="opacity-50">or</span>&nbsp; A. Option &nbsp;<span className="opacity-50">or</span>&nbsp; A- Option</p>
+                          <p>B) Option &nbsp; C) Option &nbsp; D) Option</p>
+                          <p>Answer: A &nbsp;<span className="opacity-50">or</span>&nbsp; Ans: B &nbsp;<span className="opacity-50">or</span>&nbsp; Correct: C</p>
+                        </div>
+
+                        <div>
+                          <div className="flex items-center justify-between mb-1.5">
+                            <label className="text-xs font-semibold text-[var(--foreground)]">
+                              Paste Bulk MCQ Questions (any amount)
+                            </label>
+                            <span className={`text-[11px] font-bold font-mono px-2 py-0.5 rounded-lg ${
+                              parsedQuestions.length > 0
+                                ? 'bg-emerald-500/15 text-emerald-500'
+                                : 'bg-[var(--table-header)] text-[var(--muted-text)]'
+                            }`}>
+                              {parsedQuestions.length} detected
+                            </span>
+                          </div>
+                          <textarea
+                            rows={10}
+                            placeholder={`1. What is ACID in databases?\nA) Atomicity, Consistency, Isolation, Durability\nB) Automated Code Integration Deployment\nC) Advanced Cloud Infrastructure Design\nD) Asynchronous Cache Index Directory\nAnswer: A\n\n2. Which clause guarantees atomicity?\nA) COMMIT / ROLLBACK\nB) SELECT DISTINCT\nC) GROUP BY\nD) DROP INDEX\nAns: A`}
+                            value={quizTextPrompt}
+                            onChange={handleTextPromptChange}
+                            className="wls-input w-full font-mono text-xs leading-relaxed resize-y"
+                            style={{ minHeight: '200px' }}
+                          />
+                        </div>
+                      </>
+                    ) : (
+                      <div className="space-y-4">
+                        {/* Excel Guidelines + Sample Template Download */}
+                        <div className="p-4 rounded-xl bg-[var(--table-header)] border border-[var(--card-border)] space-y-3">
+                          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                            <div>
+                              <p className="text-xs font-bold text-[var(--foreground)]">
+                                Excel / CSV MCQ Format &amp; Guidelines
+                              </p>
+                              <p className="text-[11px] text-[var(--muted-text)] mt-0.5">
+                                Row 1 must contain column headers. Upload any number of MCQs.
+                              </p>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={downloadSampleMcqExcel}
+                              className="wls-btn-secondary py-2 px-3.5 text-xs font-semibold shrink-0"
+                            >
+                              <Download className="w-3.5 h-3.5 text-blue-500" />
+                              Sample Excel (.xlsx)
+                            </button>
+                          </div>
+
+                          <div className="text-[11px] font-mono bg-[var(--card-bg)] border border-[var(--card-border)] rounded-lg p-3 space-y-1 text-[var(--muted-text)]">
+                            <p className="text-blue-500 font-semibold">
+                              question | option_a | option_b | option_c | option_d | correct_option | marks
+                            </p>
+                            <p>
+                              • <strong className="text-[var(--foreground)]">Required:</strong> question, option_a, option_b, correct_option
+                            </p>
+                            <p>
+                              • <strong className="text-[var(--foreground)]">Optional:</strong> option_c, option_d, marks (default: 1)
+                            </p>
+                            <p>
+                              • <strong className="text-[var(--foreground)]">correct_option:</strong> A, B, C, D (or 1-4, or exact option text)
+                            </p>
+                          </div>
+                        </div>
+
+                        {/* Excel Dropzone */}
+                        <div>
+                          <div className="flex items-center justify-between mb-1.5">
+                            <label className="text-xs font-semibold text-[var(--foreground)]">
+                              Upload MCQ Excel or CSV File
+                            </label>
+                            <span className={`text-[11px] font-bold font-mono px-2 py-0.5 rounded-lg ${
+                              parsedQuestions.length > 0
+                                ? 'bg-emerald-500/15 text-emerald-500'
+                                : 'bg-[var(--table-header)] text-[var(--muted-text)]'
+                            }`}>
+                              {parsedQuestions.length} parsed
+                            </span>
+                          </div>
+                          <label className="flex flex-col items-center justify-center border-2 border-dashed border-[var(--card-border)] hover:border-blue-500/60 rounded-2xl p-7 cursor-pointer transition-colors bg-[var(--table-row-hover)]">
+                            {parsingExcel ? (
+                              <>
+                                <Loader2 className="w-8 h-8 animate-spin text-blue-500 mb-2" />
+                                <span className="text-xs font-semibold text-[var(--foreground)]">
+                                  Parsing {quizExcelFileName}...
+                                </span>
+                              </>
+                            ) : (
+                              <>
+                                <Upload className="w-8 h-8 text-[var(--muted-text)] mb-2" />
+                                <span className="text-xs font-semibold text-[var(--foreground)]">
+                                  {quizExcelFileName || 'Click to select .xlsx or .csv MCQ file'}
+                                </span>
+                                <span className="text-[11px] text-[var(--muted-text)] mt-1">
+                                  Supports Excel Workbook (.xlsx) and UTF-8 CSV (.csv)
+                                </span>
+                              </>
+                            )}
+                            <input
+                              type="file"
+                              accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv"
+                              onChange={handleQuizExcelUpload}
+                              className="hidden"
+                            />
+                          </label>
+                        </div>
+                      </div>
+                    )}
+
+                    {parseError && (
+                      <p className="text-[11px] text-red-500 flex items-center gap-1.5 bg-red-500/10 border border-red-500/30 rounded-lg px-3 py-2">
+                        <AlertCircle className="w-3.5 h-3.5 shrink-0" /> {parseError}
+                      </p>
+                    )}
+
                     {parsedQuestions.length > 0 && (
-                      <div className="p-4 rounded-xl bg-[var(--table-header)] border border-[var(--card-border)] space-y-2.5">
-                        <span className="text-xs font-bold text-[var(--foreground)] flex items-center gap-1.5">
-                          <CheckCircle2 className="w-4 h-4 text-emerald-500" /> Live Questions Preview ({parsedQuestions.length})
-                        </span>
-                        <div className="space-y-2 max-h-40 overflow-y-auto pr-1">
+                      <div className="rounded-xl border border-[var(--card-border)] overflow-hidden">
+                        <div className="flex items-center justify-between px-4 py-2.5 bg-[var(--table-header)]">
+                          <span className="text-xs font-bold text-[var(--foreground)] flex items-center gap-1.5">
+                            <CheckCircle2 className="w-4 h-4 text-emerald-500" />
+                            {parsedQuestions.length} question{parsedQuestions.length !== 1 ? 's' : ''} ·{' '}
+                            {parsedQuestions.reduce(
+                              (sum, q) => sum + (quizInputMode === 'excel' ? (q.marks || marksPerQuestion) : marksPerQuestion),
+                              0
+                            )}{' '}
+                            total marks
+                          </span>
+                          <span className="text-[11px] text-[var(--muted-text)]">Click option to change answer · X to remove</span>
+                        </div>
+                        <div className="max-h-72 overflow-y-auto divide-y divide-[var(--card-border)]">
                           {parsedQuestions.map((pq, idx) => (
-                            <div key={idx} className="text-xs p-2.5 rounded-lg bg-[var(--card-bg)] border border-[var(--card-border)]">
-                              <span className="font-semibold text-blue-500 mr-1.5">#{idx + 1}</span>
-                              <span className="text-[var(--foreground)] font-medium">{pq.questionText}</span>
-                              <div className="text-[11px] text-emerald-600 dark:text-emerald-400 mt-1 font-semibold">
-                                Correct: Option {String.fromCharCode(65 + pq.correctOption)} ({pq.options[pq.correctOption]})
+                            <div key={idx} className="p-3.5 bg-[var(--card-bg)] text-xs">
+                              <div className="flex items-start justify-between gap-2 mb-2">
+                                <span className="font-semibold text-blue-500 shrink-0">Q{idx + 1}.</span>
+                                <div className="flex-1 text-[var(--foreground)] font-medium leading-snug min-w-0">
+                                  <FormattedContent text={pq.questionText} />
+                                </div>
+                                <button
+                                  type="button"
+                                  onClick={() => handleRemoveQuestion(idx)}
+                                  className="shrink-0 text-red-400 hover:text-red-600 p-0.5 rounded"
+                                  title="Remove question"
+                                >
+                                  <X className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-1">
+                                {pq.options.map((opt, oIdx) => (
+                                  <button
+                                    key={oIdx}
+                                    type="button"
+                                    onClick={() => handleCorrectOptionChange(idx, oIdx)}
+                                    className={`text-left px-2.5 py-1.5 rounded-lg border text-[11px] flex items-center gap-1.5 transition-colors ${
+                                      pq.correctOption === oIdx
+                                        ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-600 dark:text-emerald-400 font-semibold'
+                                        : 'border-[var(--card-border)] text-[var(--muted-text)] hover:border-blue-400/50 hover:text-[var(--foreground)]'
+                                    }`}
+                                  >
+                                    <span className="font-bold shrink-0">{String.fromCharCode(65 + oIdx)}.</span>
+                                    <span className="truncate">{opt}</span>
+                                    {pq.correctOption === oIdx && <span className="ml-auto shrink-0 text-emerald-500">✓</span>}
+                                  </button>
+                                ))}
                               </div>
                             </div>
                           ))}
@@ -849,27 +1179,28 @@ Answer: A`}
                       </div>
                     )}
 
-                    <div className="pt-2 flex justify-end gap-2.5">
+                    <div className="pt-1 flex justify-end gap-2.5">
                       <button
                         type="button"
-                        onClick={() => setShowQuizModal(false)}
+                        onClick={() => { setShowQuizModal(false); setParseError(null); }}
                         className="wls-btn-secondary py-2 px-4 text-xs font-semibold"
                       >
                         Cancel
                       </button>
                       <button
                         type="submit"
-                        disabled={creatingQuiz || parsedQuestions.length === 0}
-                        className="wls-btn-primary py-2 px-4 text-xs font-semibold shadow-md"
+                        disabled={creatingQuiz || parsedQuestions.length === 0 || !quizTitle.trim() || !openingTime || !closingTime}
+                        className="wls-btn-primary py-2 px-5 text-xs font-semibold shadow-md"
                       >
                         {creatingQuiz ? <Loader2 className="w-4 h-4 animate-spin" /> : <Plus className="w-4 h-4" />}
-                        Save & Schedule Quiz
+                        Save &amp; Schedule Quiz
                       </button>
                     </div>
                   </form>
                 </div>
               </div>
             )}
+
           </div>
         )}
 

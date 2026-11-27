@@ -62,15 +62,17 @@ model ClassStudent {
 }
 
 model Quiz {
-  id          String    @id @default(cuid())
-  classId     String
-  class       Class     @relation(fields: [classId], references: [id], onDelete: Cascade)
-  title       String
-  openingTime DateTime
-  closingTime DateTime
-  totalMarks  Float     @default(100)
-  createdAt   DateTime  @default(now())
-  updatedAt   DateTime  @updatedAt
+  id                  String    @id @default(cuid())
+  classId             String
+  class               Class     @relation(fields: [classId], references: [id], onDelete: Cascade)
+  title               String
+  openingTime         DateTime
+  closingTime         DateTime
+  totalMarks          Float     @default(100)
+  questionsPerStudent Int?      // If set, randomly selects this many MCQs per student from the question pool
+  durationMinutes     Int?      // Per-student exam duration in minutes (null = until closingTime)
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
 
   questions Question[]
   attempts  QuizAttempt[]
@@ -88,14 +90,15 @@ model Question {
 }
 
 model QuizAttempt {
-  id          String   @id @default(cuid())
+  id          String    @id @default(cuid())
   quizId      String
-  quiz        Quiz     @relation(fields: [quizId], references: [id], onDelete: Cascade)
+  quiz        Quiz      @relation(fields: [quizId], references: [id], onDelete: Cascade)
   studentId   String
-  student     User     @relation(fields: [studentId], references: [id], onDelete: Cascade)
-  answers     String   // JSON encoded object of questionId -> selectedOption index
-  score       Float    @default(0)
-  submittedAt DateTime @default(now())
+  student     User      @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  answers     String    @default("{}") // JSON encoded object of questionId -> selectedOption index
+  score       Float     @default(0)
+  startedAt   DateTime  @default(now())
+  submittedAt DateTime?
 
   @@unique([quizId, studentId])
 }

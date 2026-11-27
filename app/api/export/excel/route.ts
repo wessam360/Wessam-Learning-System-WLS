@@ -85,7 +85,9 @@ export async function GET(req: Request) {
 
       const quizScores: Record<string, number | null> = {};
       student.quizAttempts.forEach((attempt) => {
-        quizScores[attempt.quizId] = attempt.score;
+        if (attempt.submittedAt) {
+          quizScores[attempt.quizId] = attempt.score;
+        }
       });
 
       const assignmentScores: Record<string, number | null> = {};
