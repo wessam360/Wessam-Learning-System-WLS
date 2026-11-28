@@ -11,11 +11,6 @@ export const metadata: Metadata = {
   title: 'Wessam Learning System (WLS) | High-Performance Academy LMS',
   description:
     'Wessam Learning System (WLS) is a high-performance Learning Management System designed to scale for 500+ active students. Developed by Wessam Aftab.',
-  icons: {
-    icon: '/images.png',
-    shortcut: '/images.png',
-    apple: '/images.png',
-  },
 };
 
 export default function RootLayout({

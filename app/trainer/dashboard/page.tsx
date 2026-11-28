@@ -53,7 +53,7 @@ export default function TrainerDashboardPage() {
           return;
         }
         const data = await res.json();
-        if (data?.user?.role !== 'TRAINER') {
+        if (data?.user?.role !== 'TRAINER' && data?.user?.role !== 'ADMIN') {
           router.replace('/login');
           return;
         }

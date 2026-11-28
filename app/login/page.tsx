@@ -3,7 +3,7 @@
 import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { LogIn, KeyRound, User, AlertCircle, Loader2, GraduationCap } from 'lucide-react';
+import { LogIn, AlertCircle, Loader2, GraduationCap } from 'lucide-react';
 
 export default function LoginPage() {
   const router = useRouter();
@@ -80,18 +80,15 @@ export default function LoginPage() {
               <label className="block text-sm font-semibold text-[var(--foreground)]">
                 Email or Registration ID
               </label>
-              <div className="relative">
-                <User className="w-5 h-5 text-[var(--muted-text)] absolute left-3.5 top-1/2 -translate-y-1/2" />
-                <input
-                  type="text"
-                  placeholder="name@wls.edu or REG-1001"
-                  value={identifier}
-                  onChange={(e) => setIdentifier(e.target.value)}
-                  className="wls-input w-full pl-11 py-3 text-sm"
-                  required
-                  autoComplete="username"
-                />
-              </div>
+              <input
+                type="text"
+                placeholder="name@wls.edu or REG-1001"
+                value={identifier}
+                onChange={(e) => setIdentifier(e.target.value)}
+                className="wls-input w-full py-3 text-sm"
+                required
+                autoComplete="username"
+              />
             </div>
 
             {/* Password Field */}
@@ -99,18 +96,15 @@ export default function LoginPage() {
               <label className="block text-sm font-semibold text-[var(--foreground)]">
                 Password
               </label>
-              <div className="relative">
-                <KeyRound className="w-5 h-5 text-[var(--muted-text)] absolute left-3.5 top-1/2 -translate-y-1/2" />
-                <input
-                  type="password"
-                  placeholder="••••••••"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  className="wls-input w-full pl-11 py-3 text-sm"
-                  required
-                  autoComplete="current-password"
-                />
-              </div>
+              <input
+                type="password"
+                placeholder="••••••••"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                className="wls-input w-full py-3 text-sm"
+                required
+                autoComplete="current-password"
+              />
             </div>
 
             {/* Submit Button */}
