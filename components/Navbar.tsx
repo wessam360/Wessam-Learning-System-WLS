@@ -208,7 +208,7 @@ export function Navbar() {
               <Home className="w-4 h-4" /> Home
             </Link>
 
-            {user?.role === 'STUDENT' && (
+{user?.role === 'STUDENT' && (
               <Link
                 href="/student/dashboard"
                 className={`flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium transition-colors ${
@@ -216,6 +216,17 @@ export function Navbar() {
                 }`}
               >
                 <CheckSquare className="w-4 h-4" /> Student Portal
+              </Link>
+            )}
+
+            {user?.role === 'STUDENT' && (
+              <Link
+                href="/feed"
+                className={`flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium transition-colors ${
+                  pathname === '/feed' ? 'bg-blue-50 dark:bg-blue-950/80 text-blue-500 font-semibold' : 'text-[var(--muted-text)] hover:bg-[var(--card-border)]/50'
+                }`}
+              >
+                <MessageCircle className="w-4 h-4" /> Social Feed
               </Link>
             )}
 
@@ -227,6 +238,17 @@ export function Navbar() {
                 }`}
               >
                 <UserCheck className="w-4 h-4" /> Trainer Portal
+              </Link>
+            )}
+
+            {user?.role === 'TRAINER' && (
+              <Link
+                href="/feed"
+                className={`flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium transition-colors ${
+                  pathname === '/feed' ? 'bg-blue-50 dark:bg-blue-950/80 text-blue-500 font-semibold' : 'text-[var(--muted-text)] hover:bg-[var(--card-border)]/50'
+                }`}
+              >
+                <MessageCircle className="w-4 h-4" /> Social Feed
               </Link>
             )}
 
@@ -247,6 +269,14 @@ export function Navbar() {
                   }`}
                 >
                   <UserCheck className="w-4 h-4" /> Trainer View
+                </Link>
+                <Link
+                  href="/feed"
+                  className={`flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium transition-colors ${
+                    pathname === '/feed' ? 'bg-blue-50 dark:bg-blue-950/80 text-blue-500 font-semibold' : 'text-[var(--muted-text)] hover:bg-[var(--card-border)]/50'
+                  }`}
+                >
+                  <MessageCircle className="w-4 h-4" /> Social Feed
                 </Link>
               </>
             )}

@@ -440,3 +440,10 @@ WLS is a high-performance Learning Management System designed for class orchestr
 - Apple touch icon and mobile web app meta tags
 - Shortcuts to Student Portal, Trainer Portal, and Social Feed
 - Standalone display mode (no browser chrome)
+
+### Mobile & PWA Responsiveness
+- Viewport meta tag with proper mobile settings
+- All navigation links (including Feed) in mobile drawer menu
+- Role-based links (Student Portal, Trainer Portal, Master Admin, Feed) in mobile menu
+- Feed page responsive composer with flex-wrap
+- PWA standalone mode compatible
