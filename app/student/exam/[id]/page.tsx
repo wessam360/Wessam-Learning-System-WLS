@@ -221,14 +221,11 @@ export default function SecureExamPage() {
         }
         lastViolationRef.current = 0; // Reset debounce on load
 
-        // Calculate remaining seconds from exam data
+// Calculate remaining seconds from exam data
         if (data.success && data.quiz) {
           const payload: ExamPayload = data.quiz;
-          const secsLeft = Math.max(
-            0,
-            Math.floor((new Date(payload.expiresAt).getTime() - Date.now()) / 1000)
-          );
-          setRemainingSeconds(secsLeft);
+          // Use server-provided remainingSeconds to avoid client clock skew
+          setRemainingSeconds(payload.remainingSeconds ?? Math.max(0, Math.floor((new Date(payload.expiresAt).getTime() - Date.now()) / 1000)));
           enterFullscreen();
         }
 
@@ -250,20 +247,15 @@ export default function SecureExamPage() {
     if (!exam || submittedResult) return;
 
     const tick = () => {
-      const secsLeft = Math.max(
-        0,
-        Math.floor((new Date(exam.expiresAt).getTime() - Date.now()) / 1000)
-      );
-      setRemainingSeconds(secsLeft);
-      if (secsLeft <= 0 && !submittingRef.current) {
-        submitExam();
-      }
+      setRemainingSeconds((prev) => {
+        const next = Math.max(0, prev - 1);
+        return next;
+      });
     };
 
-    tick();
     const interval = setInterval(tick, 1000);
     return () => clearInterval(interval);
-  }, [exam, submittedResult, submitExam]);
+  }, [exam, submittedResult]);
 
   // Lock navigation: prevent Back button, accidental reload, keyboard refresh, and track tab switches
   useEffect(() => {

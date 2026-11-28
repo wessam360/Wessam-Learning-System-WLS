@@ -148,23 +148,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
       attempt.shuffleSeed ?? 0
     );
 
-    // If session timer already expired while student closed tab / reloaded, finalize & auto-submit
-    if (remainingSeconds <= 0) {
-      const finalScore = gradeQuestions(selectedQuestions, savedAnswers as Record<string, string>, quiz.id, session.id);
-      await prisma.quizAttempt.update({
-        where: { id: attempt.id },
-        data: {
-          score: finalScore,
-          submittedAt: now,
-        },
-      });
-      return NextResponse.json(
-        { error: `Exam time expired. Your saved answers were auto-submitted (Score: ${finalScore} / ${quiz.totalMarks}).` },
-        { status: 400 }
-      );
-    }
-
-// Strip correctOption before sending questions to the client; shuffle options per student
+    // Strip correctOption before sending questions to the client; shuffle options per student
     const sanitizedQuestions = selectedQuestions.map((q) => {
       let optionsArray: string[] = [];
       try {
