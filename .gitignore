@@ -20,18 +20,14 @@
 # production
 /build
 
-# misc
-.DS_Store
-*.pem
+# prisma generated client
+/node_modules/.prisma
+/prisma/generated
 
-# debug
-npm-debug.log*
-yarn-debug.log*
-yarn-error.log*
-.pnpm-debug.log*
-
-# env files (can opt-in for committing if needed)
-.env*
+# env files (secrets - never commit)
+.env
+.env.*
+!.env.example
 
 # vercel
 .vercel
@@ -40,4 +36,43 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 
-.vercel
+# misc
+.DS_Store
+Thumbs.db
+*.pem
+*.key
+*.cert
+
+# debug
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-debug.log*
+*.log
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Agent / Kilo / AI tool configs
+.agents/
+.kilo/
+.agent-manager.json
+
+# Development / non-production files
+AGENTS.md
+CLAUDE.md
+PROMPT_CONTEXT_LOG.md
+task.md
+WLS_STRUCTURE.md
+design.md
+prisma/dev.db
+prisma/*.db
+prisma/*.db-journal

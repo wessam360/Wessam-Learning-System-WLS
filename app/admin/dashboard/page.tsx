@@ -371,9 +371,9 @@ export default function AdminDashboardPage() {
   const downloadSampleCsv = () => {
     const csvContent =
       'registration_id,student_name,phone_number,password\n' +
-      'REG-2026-001,Ali Hassan,+923001234567,student123\n' +
-      'REG-2026-002,Fatima Zahra,+923007654321,student123\n' +
-      'REG-2026-003,Zain Ahmed,+923129876543,student123\n';
+      'REG-2026-001,Ali Hassan,+923001234567,default@123\n' +
+      'REG-2026-002,Fatima Zahra,+923007654321,default@123\n' +
+      'REG-2026-003,Zain Ahmed,+923129876543,default@123\n';
     const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
@@ -1163,7 +1163,7 @@ export default function AdminDashboardPage() {
                     <textarea
                       value={csvContent}
                       onChange={(e) => setCsvContent(e.target.value)}
-                      placeholder={`registration_id,student_name,phone_number,password\nREG-2026-001,Ali Hassan,+923001234567,student123\nREG-2026-002,Fatima Zahra,+923007654321,student123`}
+                      placeholder={`registration_id,student_name,phone_number,password\nREG-2026-001,Ali Hassan,+923001234567,default@123\nREG-2026-002,Fatima Zahra,+923007654321,default@123`}
                       rows={8}
                       className="wls-input w-full mt-1.5 font-mono text-[11px] resize-y leading-relaxed"
                       spellCheck={false}

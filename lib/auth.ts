@@ -3,7 +3,7 @@ import jwt from 'jsonwebtoken';
 import { cookies } from 'next/headers';
 import { prisma } from '@/lib/prisma';
 
-const JWT_SECRET = process.env.JWT_SECRET || 'wls_super_secret_jwt_key_2026_wessam_learning_system_secure_786';
+const JWT_SECRET = process.env.JWT_SECRET || 'change_me_in_production';
 
 export interface UserSession {
   id: string;

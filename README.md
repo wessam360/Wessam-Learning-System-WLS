@@ -49,7 +49,7 @@ A robust, full-stack enterprise learning and evaluation platform built to stream
 | Role | Identifier / Email | Default Password | Access Portal |
 | :--- | :--- | :--- | :--- |
 | **Master Admin** | `wessamaftab@gmail.com` | `default@123` | `/admin/dashboard` |
-| **Lead Trainer** | `trainer@wls.edu` | `TrainerPass123!` | `/trainer/dashboard` |
+| **Lead Trainer** | `trainer@wls.edu` | `default@123` | `/trainer/dashboard` |
 | **Student 1** | `REG-2026-001` or `ali@student.wls.edu` | `StudentPass123!` | `/student/dashboard` |
 | **Student 2** | `REG-2026-002` or `fatima@student.wls.edu` | `StudentPass123!` | `/student/dashboard` |
 | **Student 3** | `REG-2026-003` or `zain@student.wls.edu` | `StudentPass123!` | `/student/dashboard` |

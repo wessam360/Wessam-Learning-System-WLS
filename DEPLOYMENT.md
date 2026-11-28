@@ -63,7 +63,7 @@ During this build, Vercel will automatically:
    - `assignment_submissions`
 3. Run `prisma/seed.ts` to automatically create:
    - Master Admin: `wessamaftab@gmail.com` | `default@123`
-   - Lead Trainer: `trainer@wls.edu` | `TrainerPass123!`
+   - Lead Trainer: `trainer@wls.edu` | `default@123`
    - 2 Academic Classes: `CS-101: Introduction to Computer Science` & `SE-202: Advanced Software Engineering`
    - 3 Enrolled Students with standard credentials
    - Active & Closed Quizzes with anti-leak questions and attempts
@@ -77,7 +77,7 @@ During this build, Vercel will automatically:
 | Role | Identifier / Email | Default Password | Access Portal |
 | :--- | :--- | :--- | :--- |
 | **Master Admin** | `wessamaftab@gmail.com` | `default@123` | `/admin/dashboard` |
-| **Lead Trainer** | `trainer@wls.edu` | `TrainerPass123!` | `/trainer/dashboard` |
+| **Lead Trainer** | `trainer@wls.edu` | `default@123` | `/trainer/dashboard` |
 | **Student 1** | `REG-2026-001` or `ali@student.wls.edu` | `StudentPass123!` | `/student/dashboard` |
 | **Student 2** | `REG-2026-002` or `fatima@student.wls.edu` | `StudentPass123!` | `/student/dashboard` |
 | **Student 3** | `REG-2026-003` or `zain@student.wls.edu` | `StudentPass123!` | `/student/dashboard` |

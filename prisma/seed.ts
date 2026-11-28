@@ -7,13 +7,13 @@ async function main() {
   console.log('🌱 Starting database seeding for Wessam Learning System (WLS)...');
 
   const adminEmail = (process.env.ADMIN_EMAIL || 'wessamaftab@gmail.com').toLowerCase().trim();
-  const adminPassword = process.env.ADMIN_PASSWORD || 'Sami@n78600';
+  const adminPassword = process.env.ADMIN_PASSWORD || 'default@123';
   const adminName = process.env.ADMIN_NAME || 'Wessam Aftab (Master Admin)';
 
   const salt = await bcrypt.genSalt(10);
   const adminPasswordHash = await bcrypt.hash(adminPassword, salt);
-  const trainerPasswordHash = await bcrypt.hash('TrainerPass123!', salt);
-  const studentPasswordHash = await bcrypt.hash('student123', salt);
+  const trainerPasswordHash = await bcrypt.hash('default@123', salt);
+  const studentPasswordHash = await bcrypt.hash('default@123', salt);
 
   // 1. Seed Master Admin
   const adminUser = await prisma.user.upsert({
