@@ -1,0 +1,42 @@
+{
+  "name": "Wessam Learning System",
+  "short_name": "WLS",
+  "description": "Enterprise Learning & Evaluation Platform",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0f172a",
+  "theme_color": "#3b82f6",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "/images.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/images.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ],
+  "categories": ["education", "productivity"],
+  "shortcuts": [
+    {
+      "name": "Student Portal",
+      "url": "/student/dashboard",
+      "icons": [{ "src": "/images.png", "sizes": "96x96" }]
+    },
+    {
+      "name": "Trainer Portal",
+      "url": "/trainer/dashboard",
+      "icons": [{ "src": "/images.png", "sizes": "96x96" }]
+    },
+    {
+      "name": "Social Feed",
+      "url": "/feed",
+      "icons": [{ "src": "/images.png", "sizes": "96x96" }]
+    }
+  ]
+}

@@ -87,6 +87,12 @@ export default function TrainerDashboardPage() {
   const [showQuizModal, setShowQuizModal] = useState(false);
   // Reschedule state
   const [rescheduleQuiz, setRescheduleQuiz] = useState<any | null>(null);
+  // Assignment retake state
+  const [retakeAssignment, setRetakeAssignment] = useState<any | null>(null);
+  const [retakeAssignmentStudentIds, setRetakeAssignmentStudentIds] = useState<string[]>([]);
+  const [retakingAssignment, setRetakingAssignment] = useState(false);
+  const [retakeAssignmentStatus, setRetakeAssignmentStatus] = useState<Record<string, any> | null>(null);
+  const [retakeAssignmentSearch, setRetakeAssignmentSearch] = useState('');
   // Retake state
   const [retakeQuiz, setRetakeQuiz] = useState<any | null>(null);
   const [retakeStudentIds, setRetakeStudentIds] = useState<string[]>([]);
@@ -504,6 +510,34 @@ const handleRetakeQuiz = async (e: React.FormEvent) => {
       setError(err.message);
     } finally {
       setRetaking(false);
+    }
+  };
+
+const handleRetakeAssignment = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!retakeAssignment || retakeAssignmentStudentIds.length === 0) {
+      setError('Please select at least one student.');
+      return;
+    }
+    setRetakingAssignment(true);
+    setError(null);
+    try {
+      const res = await fetch('/api/trainer/assignments/retake', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ assignmentId: retakeAssignment.id, studentIds: retakeAssignmentStudentIds }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed to enable retake');
+      setSuccess(data.message);
+      setRetakeAssignment(null);
+      setRetakeAssignmentStudentIds([]);
+      setRetakeAssignmentSearch('');
+      fetchClassDetails(selectedClassId);
+    } catch (err: any) {
+      setError(err.message);
+    } finally {
+      setRetakingAssignment(false);
     }
   };
 
@@ -1588,6 +1622,136 @@ onClick={() => { setRetakeQuiz(null); setRetakeStudentIds([]); setRetakeSearch('
           </div>
         )}
 
+{/* Assignment Retake Modal */}
+        {retakeAssignment && (
+          <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+            <div className="wls-card max-w-lg w-full p-6 sm:p-7 space-y-5 shadow-2xl max-h-[80vh] overflow-y-auto">
+              <div className="flex items-center justify-between pb-3.5 border-b border-[var(--card-border)]">
+                <div>
+                  <h3 className="text-base font-bold text-[var(--foreground)] flex items-center gap-2">
+                    <RefreshCw className="w-5 h-5 text-blue-500" /> Enable Assignment Retake
+                  </h3>
+                  <p className="text-xs text-[var(--muted-text)] mt-0.5">{retakeAssignment.title}</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => { setRetakeAssignment(null); setRetakeAssignmentStudentIds([]); setRetakeAssignmentSearch(''); setError(null); }}
+                  className="text-[var(--muted-text)] hover:text-[var(--foreground)] p-1.5 rounded-lg"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              <div className="p-3.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-xs text-amber-700 dark:text-amber-300">
+                <strong>Warning:</strong> This will delete selected students' submissions, allowing them to resubmit.
+              </div>
+
+              <form onSubmit={handleRetakeAssignment} className="space-y-4">
+                <div>
+                  <label className="text-xs font-semibold text-[var(--foreground)] mb-2 block">
+                    Select Students ({retakeAssignmentStudentIds.length} selected)
+                  </label>
+                  <div className="relative mb-2">
+                    <input
+                      type="text"
+                      value={retakeAssignmentSearch}
+                      onChange={(e) => setRetakeAssignmentSearch(e.target.value)}
+                      placeholder="Search by name, reg ID, or email..."
+                      className="wls-input w-full text-xs py-2 pl-8"
+                    />
+                    <Search className="w-3.5 h-3.5 text-[var(--muted-text)] absolute left-2.5 top-1/2 -translate-y-1/2" />
+                  </div>
+                  <div className="max-h-60 overflow-y-auto space-y-1.5 border border-[var(--card-border)] rounded-xl p-3">
+                    {classStudents
+                      .filter((s: any) => {
+                        if (!retakeAssignmentSearch.trim()) return true;
+                        const q = retakeAssignmentSearch.toLowerCase();
+                        return (
+                          (s.name || '').toLowerCase().includes(q) ||
+                          (s.registrationId || '').toLowerCase().includes(q) ||
+                          (s.email || '').toLowerCase().includes(q)
+                        );
+                      })
+                      .map((s: any) => {
+                        const isSelected = retakeAssignmentStudentIds.includes(s.id);
+                        const sub = retakeAssignmentStatus?.[s.id];
+                        return (
+                          <label
+                            key={s.id}
+                            className={`flex items-center gap-3 p-2 rounded-lg cursor-pointer transition-colors ${
+                              isSelected ? 'bg-blue-500/10' : 'hover:bg-[var(--table-row-hover)]'
+                            }`}
+                          >
+                            <input
+                              type="checkbox"
+                              checked={isSelected}
+                              onChange={() => {
+                                setRetakeAssignmentStudentIds((prev) =>
+                                  isSelected ? prev.filter((id) => id !== s.id) : [...prev, s.id]
+                                );
+                              }}
+                              className="w-4 h-4 rounded border-[var(--card-border)] text-blue-600 focus:ring-blue-500"
+                            />
+                            <div className="flex-1 min-w-0">
+                              <p className="text-xs font-semibold text-[var(--foreground)] truncate">{s.name}</p>
+                              <p className="text-[10px] text-[var(--muted-text)]">{s.registrationId || s.email}</p>
+                              {sub && (
+                                <p className="text-[10px] text-blue-500 mt-0.5">
+                                  Submitted: {new Date(sub.submittedAt).toLocaleDateString()} | Score: {sub.obtainedMarks ?? 'Not graded'}
+                                </p>
+                              )}
+                              {!sub && retakeAssignmentStatus && (
+                                <p className="text-[10px] text-emerald-500 mt-0.5">Not submitted</p>
+                              )}
+                            </div>
+                          </label>
+                        );
+                      })}
+                    {classStudents.filter((s: any) => {
+                      if (!retakeAssignmentSearch.trim()) return true;
+                      const q = retakeAssignmentSearch.toLowerCase();
+                      return (
+                        (s.name || '').toLowerCase().includes(q) ||
+                        (s.registrationId || '').toLowerCase().includes(q) ||
+                        (s.email || '').toLowerCase().includes(q)
+                      );
+                    }).length === 0 && (
+                      <p className="text-xs text-[var(--muted-text)] text-center py-4">No students found.</p>
+                    )}
+                  </div>
+                </div>
+
+                <div className="flex justify-between items-center pt-2">
+                  <button
+                    type="button"
+                    onClick={() => setRetakeAssignmentStudentIds(classStudents.map((s: any) => s.id))}
+                    className="text-xs text-blue-500 hover:text-blue-700 font-semibold"
+                  >
+                    Select All
+                  </button>
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() => { setRetakeAssignment(null); setRetakeAssignmentStudentIds([]); setRetakeAssignmentSearch(''); setError(null); }}
+                      className="wls-btn-secondary py-2 px-4 text-xs font-semibold"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={retakingAssignment || retakeAssignmentStudentIds.length === 0}
+                      className="wls-btn-primary py-2 px-4 text-xs font-semibold shadow-md"
+                    >
+                      {retakingAssignment ? <Loader2 className="w-4 h-4 animate-spin" /> : <RefreshCw className="w-4 h-4" />}
+                      {retakingAssignment ? 'Enabling...' : `Enable Retake (${retakeAssignmentStudentIds.length})`}
+                    </button>
+                  </div>
+                </div>
+              </form>
+            </div>
+          </div>
+        )}
+
         {/* TAB 3: ASSIGNMENTS */}
         {activeTab === 'ASSIGNMENTS' && (
           <div className="space-y-6 sm:space-y-8">
@@ -1627,16 +1791,73 @@ onClick={() => { setRetakeQuiz(null); setRetakeStudentIds([]); setRetakeSearch('
                           Deadline: {new Date(asgn.deadline).toLocaleString()} • Total Marks: {asgn.totalMarks}
                         </p>
                       </div>
-                      {asgn.fileUrl && (
-                        <a
-                          href={asgn.fileUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="wls-btn-secondary py-1.5 px-3 text-xs inline-flex items-center gap-1.5 font-semibold"
+                      <div className="flex items-center gap-2 flex-wrap">
+                        {asgn.fileUrl && (
+                          <a
+                            href={asgn.fileUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="wls-btn-secondary py-1 px-2.5 text-[10px] inline-flex items-center gap-1 font-semibold"
+                          >
+                            <ExternalLink className="w-3 h-3 text-blue-500" /> Resource
+                          </a>
+                        )}
+                        <button
+                          onClick={() => {
+                            const newDeadline = prompt('Enter new deadline (YYYY-MM-DDTHH:MM):', new Date(asgn.deadline).toISOString().slice(0, 16));
+                            if (newDeadline) {
+                              fetch('/api/trainer/assignments/reschedule', {
+                                method: 'POST',
+                                headers: { 'Content-Type': 'application/json' },
+                                body: JSON.stringify({ assignmentId: asgn.id, deadline: newDeadline }),
+                              }).then((r) => r.json()).then((d) => {
+                                if (d.success) { setSuccess(d.message); fetchClassDetails(selectedClassId); }
+                                else setError(d.error);
+                              });
+                            }
+                          }}
+                          className="wls-btn-secondary py-1 px-2.5 text-[10px] font-semibold"
+                          title="Reschedule assignment and clear submissions"
                         >
-                          <ExternalLink className="w-3.5 h-3.5 text-blue-500" /> Resource File
-                        </a>
-                      )}
+                          <RefreshCw className="w-3 h-3" /> Reschedule
+                        </button>
+                        <button
+                          onClick={async () => {
+                            if (!confirm(`Delete assignment "${asgn.title}" and all submissions?`)) return;
+                            try {
+                              const res = await fetch('/api/trainer/assignments/delete', {
+                                method: 'POST',
+                                headers: { 'Content-Type': 'application/json' },
+                                body: JSON.stringify({ assignmentId: asgn.id }),
+                              });
+                              const data = await res.json();
+                              if (data.success) { setSuccess(data.message); fetchClassDetails(selectedClassId); }
+                              else setError(data.error);
+                            } catch { setError('Failed to delete assignment.'); }
+                          }}
+                          className="wls-btn-secondary py-1 px-2.5 text-[10px] font-semibold text-red-500 hover:bg-red-500/10"
+                          title="Delete assignment and all submissions"
+                        >
+                          <Trash2 className="w-3 h-3" /> Delete
+                        </button>
+                        <button
+                          onClick={async () => {
+                            setRetakeAssignment(asgn);
+                            setRetakeAssignmentStudentIds([]);
+                            setRetakeAssignmentStatus(null);
+                            setRetakeAssignmentSearch('');
+                            try {
+                              const res = await fetch(`/api/trainer/assignments/retake?assignmentId=${asgn.id}`);
+                              const data = await res.json();
+                              if (data.success) setRetakeAssignmentStatus(data.submissions || {});
+                            } catch { /* ignore */ }
+                          }}
+                          className="wls-btn-secondary py-1 px-2.5 text-[10px] font-semibold"
+                          title="Allow specific students to resubmit this assignment"
+                        >
+                          <RefreshCw className="w-3 h-3" /> Retake
+                        </button>
+                      </div>
                     </div>
 
                     {asgn.description && (

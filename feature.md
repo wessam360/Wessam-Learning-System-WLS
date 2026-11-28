@@ -423,3 +423,20 @@ WLS is a high-performance Learning Management System designed for class orchestr
 - Cascade delete via Prisma (quiz ? questions, attempts, suspensions)
 - Trainer access verification before deletion
 - API: POST /api/trainer/quizzes/delete (quizId)
+
+### Assignment Management (Retake, Delete, Reschedule)
+- Reschedule assignment (update deadline, clears all submissions)
+- Delete assignment and all submissions (with confirmation)
+- Retake for specific students (clears their submissions)
+- Retake modal with student search, status display (submitted/not submitted, score)
+- Select All for bulk retake
+- API: POST /api/trainer/assignments/reschedule, /delete, /retake
+- GET /api/trainer/assignments/retake?assignmentId=xxx for submission status
+
+### Progressive Web App (PWA)
+- Web manifest with app name, icons, theme color
+- Service worker with offline caching (network-first for navigation, cache-first for assets)
+- Installable on mobile devices (Add to Home Screen)
+- Apple touch icon and mobile web app meta tags
+- Shortcuts to Student Portal, Trainer Portal, and Social Feed
+- Standalone display mode (no browser chrome)
