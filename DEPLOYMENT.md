@@ -32,7 +32,7 @@ git push -u origin main
 2. Under **Environment Variables**, add:
    - `JWT_SECRET`: `wls_super_secret_jwt_key_2026_wessam_learning_system_secure_786`
    - `ADMIN_EMAIL`: `wessamaftab@gmail.com`
-   - `ADMIN_PASSWORD`: `Sami@n78600`
+   - `ADMIN_PASSWORD`: `default@123`
    - `ADMIN_NAME`: `Wessam Aftab (Master Admin)`
 3. Under **Build & Development Settings**:
    - Turn ON **Override Build Command** and set:
@@ -62,7 +62,7 @@ During this build, Vercel will automatically:
    - `assignments`
    - `assignment_submissions`
 3. Run `prisma/seed.ts` to automatically create:
-   - Master Admin: `wessamaftab@gmail.com` | `Sami@n78600`
+   - Master Admin: `wessamaftab@gmail.com` | `default@123`
    - Lead Trainer: `trainer@wls.edu` | `TrainerPass123!`
    - 2 Academic Classes: `CS-101: Introduction to Computer Science` & `SE-202: Advanced Software Engineering`
    - 3 Enrolled Students with standard credentials
@@ -76,7 +76,7 @@ During this build, Vercel will automatically:
 
 | Role | Identifier / Email | Default Password | Access Portal |
 | :--- | :--- | :--- | :--- |
-| **Master Admin** | `wessamaftab@gmail.com` | `Sami@n78600` | `/admin/dashboard` |
+| **Master Admin** | `wessamaftab@gmail.com` | `default@123` | `/admin/dashboard` |
 | **Lead Trainer** | `trainer@wls.edu` | `TrainerPass123!` | `/trainer/dashboard` |
 | **Student 1** | `REG-2026-001` or `ali@student.wls.edu` | `StudentPass123!` | `/student/dashboard` |
 | **Student 2** | `REG-2026-002` or `fatima@student.wls.edu` | `StudentPass123!` | `/student/dashboard` |

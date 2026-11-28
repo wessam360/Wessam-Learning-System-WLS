@@ -4,7 +4,7 @@ import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, usePathname } from 'next/navigation';
 import { ThemeToggle } from './ThemeToggle';
-import { LogOut, ShieldCheck, UserCheck, Home, LogIn, Menu, X, CheckSquare } from 'lucide-react';
+import { LogOut, ShieldCheck, UserCheck, Home, LogIn, Menu, X, CheckSquare, MessageCircle } from 'lucide-react';
 
 interface UserSession {
   id: string;
@@ -91,14 +91,25 @@ export function Navbar() {
             </Link>
           )}
 
-          {user?.role === 'TRAINER' && (
+          {user?.role === 'STUDENT' && (
             <Link
-              href="/trainer/dashboard"
+              href="/feed"
               className={`flex items-center gap-1.5 text-xs sm:text-sm font-medium transition-colors ${
-                pathname.startsWith('/trainer') ? 'text-blue-500 font-semibold' : 'text-[var(--muted-text)] hover:text-[var(--foreground)]'
+                pathname === '/feed' ? 'text-blue-500 font-semibold' : 'text-[var(--muted-text)] hover:text-[var(--foreground)]'
               }`}
             >
-              <UserCheck className="w-4 h-4" /> Trainer Portal
+              <MessageCircle className="w-4 h-4" /> Feed
+            </Link>
+          )}
+
+          {user?.role === 'TRAINER' && (
+            <Link
+              href="/feed"
+              className={`flex items-center gap-1.5 text-xs sm:text-sm font-medium transition-colors ${
+                pathname === '/feed' ? 'text-blue-500 font-semibold' : 'text-[var(--muted-text)] hover:text-[var(--foreground)]'
+              }`}
+            >
+              <MessageCircle className="w-4 h-4" /> Feed
             </Link>
           )}
 
@@ -119,6 +130,14 @@ export function Navbar() {
                 }`}
               >
                 <UserCheck className="w-4 h-4" /> Trainer View
+              </Link>
+              <Link
+                href="/feed"
+                className={`flex items-center gap-1.5 text-xs sm:text-sm font-medium transition-colors ${
+                  pathname === '/feed' ? 'text-blue-500 font-semibold' : 'text-[var(--muted-text)] hover:text-[var(--foreground)]'
+                }`}
+              >
+                <MessageCircle className="w-4 h-4" /> Feed
               </Link>
             </>
           )}

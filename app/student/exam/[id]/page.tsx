@@ -31,7 +31,7 @@ interface ExamPayload {
   durationMinutes: number | null;
   expiresAt: string;
   remainingSeconds: number;
-  savedAnswers: Record<string, number>;
+  savedAnswers: Record<string, string>;
   questions: ExamQuestion[];
 }
 
@@ -43,7 +43,7 @@ export default function SecureExamPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [exam, setExam] = useState<ExamPayload | null>(null);
-  const [answers, setAnswers] = useState<Record<string, number>>({});
+  const [answers, setAnswers] = useState<Record<string, string>>({});
   const [currentIdx, setCurrentIdx] = useState(0);
   const [remainingSeconds, setRemainingSeconds] = useState(0);
   const [submitting, setSubmitting] = useState(false);
@@ -54,7 +54,7 @@ export default function SecureExamPage() {
   const [suspensionMessage, setSuspensionMessage] = useState<string | null>(null);
   const [savingIndicator, setSavingIndicator] = useState(false);
 
-  const answersRef = useRef<Record<string, number>>({});
+  const answersRef = useRef<Record<string, string>>({});
   const submittingRef = useRef(false);
   const lastViolationRef = useRef(0);
 
@@ -120,6 +120,27 @@ export default function SecureExamPage() {
     }
   }, [quizId, exitFullscreenSafe]);
 
+  const reshuffleExam = useCallback(async () => {
+    try {
+      const res = await fetch(`/api/student/quizzes/${quizId}/reshuffle`, { method: 'POST' });
+      const data = await res.json();
+      if (data.success) {
+        // Reload exam session with new shuffle
+        const reloadRes = await fetch(`/api/student/quizzes/${quizId}/attempt`, { cache: 'no-store' });
+        const reloadData = await reloadRes.json();
+        if (reloadData.success && reloadData.quiz) {
+          setExam(reloadData.quiz);
+          // Answers are stored as option text, so they survive reshuffling
+          const savedAnswers = reloadData.quiz.savedAnswers || {};
+          setAnswers(savedAnswers);
+          answersRef.current = savedAnswers;
+        }
+      }
+    } catch {
+      // Non-fatal
+    }
+  }, [quizId]);
+
   const recordViolation = useCallback(() => {
     if (submittingRef.current) return;
     const now = Date.now();
@@ -147,6 +168,8 @@ export default function SecureExamPage() {
           if (data.violationCount) {
             setTabWarnings(data.violationCount);
           }
+          // Reshuffle questions and options on tab switch
+          reshuffleExam();
         }
       })
       .catch(() => {});
@@ -161,45 +184,58 @@ export default function SecureExamPage() {
       setLoading(true);
       setError(null);
       try {
-        // Check suspension first
+        // Always fetch exam data first (for timer)
+        const res = await fetch(`/api/student/quizzes/${quizId}/attempt`, {
+          cache: 'no-store',
+        });
+        const data = await res.json();
+
+        // Check suspension status
         const suspRes = await fetch(`/api/student/quizzes/${quizId}/suspension`, { cache: 'no-store' });
         const suspData = await suspRes.json();
+
+        if (!res.ok && !suspData.suspended) {
+          throw new Error(data.error || 'Unable to load exam session.');
+        }
+
+        if (!active) return;
+
+        // Set exam data if available (for timer)
+        if (data.success && data.quiz) {
+          const payload: ExamPayload = data.quiz;
+          setExam(payload);
+          const savedAnswers = payload.savedAnswers || {};
+          setAnswers(savedAnswers);
+          answersRef.current = savedAnswers;
+        }
+
         if (suspData.suspended) {
           setSuspendedUntil(suspData.suspendedUntil ? new Date(suspData.suspendedUntil) : null);
           setSuspensionMessage(suspData.message || 'You are suspended from this exam.');
-          setError(suspData.message || 'You are suspended from this exam.');
           setLoading(false);
           return;
         }
+
         if (suspData.violationCount > 0) {
           setTabWarnings(suspData.violationCount);
         }
         lastViolationRef.current = 0; // Reset debounce on load
 
-        const res = await fetch(`/api/student/quizzes/${quizId}/attempt`, {
-          cache: 'no-store',
-        });
-        const data = await res.json();
-        if (!res.ok) {
-          throw new Error(data.error || 'Unable to load exam session.');
+        // Calculate remaining seconds from exam data
+        if (data.success && data.quiz) {
+          const payload: ExamPayload = data.quiz;
+          const secsLeft = Math.max(
+            0,
+            Math.floor((new Date(payload.expiresAt).getTime() - Date.now()) / 1000)
+          );
+          setRemainingSeconds(secsLeft);
+          enterFullscreen();
         }
-        if (!active) return;
 
-        const payload: ExamPayload = data.quiz;
-        setExam(payload);
-        setAnswers(payload.savedAnswers || {});
-        answersRef.current = payload.savedAnswers || {};
-
-        const secsLeft = Math.max(
-          0,
-          Math.floor((new Date(payload.expiresAt).getTime() - Date.now()) / 1000)
-        );
-        setRemainingSeconds(secsLeft);
-        enterFullscreen();
+        setLoading(false);
       } catch (err: any) {
         if (active) setError(err.message);
-      } finally {
-        if (active) setLoading(false);
+        setLoading(false);
       }
     };
 
@@ -327,7 +363,11 @@ export default function SecureExamPage() {
   // Suspension is handled per-violation via recordViolation() -> API call.
   // (Suspension handled via API call when tabWarnings reaches 10)
   const handleSelectOption = async (questionId: string, optionIndex: number) => {
-    const updated = { ...answersRef.current, [questionId]: optionIndex };
+    if (!exam) return;
+    const q = exam.questions.find((q) => q.id === questionId);
+    if (!q) return;
+    const optionText = q.options[optionIndex];
+    const updated = { ...answersRef.current, [questionId]: optionText };
     setAnswers(updated);
     answersRef.current = updated;
 
@@ -421,8 +461,13 @@ export default function SecureExamPage() {
             {suspensionMessage || 'You have been suspended from this exam.'}
           </p>
           <div className="text-2xl font-bold text-red-400">
-            {Math.floor(remainingSuspension / 60)}:{(remainingSuspension % 60).toString().padStart(2, '0')}
+            Suspension: {Math.floor(remainingSuspension / 60)}:{(remainingSuspension % 60).toString().padStart(2, '0')}
           </div>
+          {exam && (
+            <div className="text-lg font-mono text-blue-400">
+              Exam Timer: {formatTimer(remainingSeconds)}
+            </div>
+          )}
           <p className="text-xs text-gray-500">
             Suspension time counts against your exam timer. Exam will resume automatically.
           </p>
@@ -587,7 +632,7 @@ export default function SecureExamPage() {
 
             <div className="space-y-3 sm:pl-10">
               {currentQ.options.map((opt, optIdx) => {
-                const isSelected = answers[currentQ.id] === optIdx;
+                const isSelected = answers[currentQ.id] === opt;
                 return (
                   <label
                     key={optIdx}

@@ -70,7 +70,7 @@ export function hasRoleAccess(userRole: string, minimumRole: 'ADMIN' | 'TRAINER'
 export async function ensureMasterAdmin() {
   try {
     const adminEmail = (process.env.ADMIN_EMAIL || 'wessamaftab@gmail.com').toLowerCase().trim();
-    const adminPassword = process.env.ADMIN_PASSWORD || 'Sami@n78600';
+    const adminPassword = process.env.ADMIN_PASSWORD || 'default@123';
     const adminName = process.env.ADMIN_NAME || 'Wessam Aftab (Master Admin)';
 
     const existingAdmin = await prisma.user.findFirst({

@@ -16,6 +16,8 @@ model User {
   name           String
   email          String    @unique
   phoneNumber    String?
+  bio            String?   // Student profile bio
+  profilePhoto   String?   // Profile photo URL or base64
   passwordHash   String
   createdAt      DateTime  @default(now())
   updatedAt      DateTime  @updatedAt
@@ -25,6 +27,9 @@ model User {
   quizAttempts          QuizAttempt[]
   quizSuspensions       QuizSuspension[]
   assignmentSubmissions AssignmentSubmission[]
+  posts                 Post[]
+  comments              Comment[]
+  postLikes             PostLike[]
 }
 
 model Class {
@@ -38,6 +43,7 @@ model Class {
   students    ClassStudent[]
   quizzes     Quiz[]
   assignments Assignment[]
+  postClasses PostClass[]
 }
 
 model ClassTrainer {
@@ -97,8 +103,9 @@ model QuizAttempt {
   quiz        Quiz      @relation(fields: [quizId], references: [id], onDelete: Cascade)
   studentId   String
   student     User      @relation(fields: [studentId], references: [id], onDelete: Cascade)
-  answers     String    @default("{}") // JSON encoded object of questionId -> selectedOption index
+  answers     String    @default("{}") // JSON encoded object of questionId -> selected option text
   score       Float     @default(0)
+  shuffleSeed Int       @default(0) // Incremented on tab switch to reshuffle questions/options
   startedAt   DateTime  @default(now())
   submittedAt DateTime?
 
@@ -133,6 +140,56 @@ model QuizSuspension {
   updatedAt      DateTime  @updatedAt
 
   @@unique([quizId, studentId])
+}
+
+model Post {
+  id        String   @id @default(cuid())
+  authorId  String
+  author    User     @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  content   String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  comments  Comment[]
+  likes     PostLike[]
+  classes   PostClass[]
+
+  @@index([createdAt])
+}
+
+model PostClass {
+  id        String   @id @default(cuid())
+  postId    String
+  post      Post     @relation(fields: [postId], references: [id], onDelete: Cascade)
+  classId   String
+  class     Class    @relation(fields: [classId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@unique([postId, classId])
+  @@index([classId])
+}
+
+model Comment {
+  id        String   @id @default(cuid())
+  postId    String
+  post      Post     @relation(fields: [postId], references: [id], onDelete: Cascade)
+  authorId  String
+  author    User     @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  content   String
+  createdAt DateTime @default(now())
+
+  @@index([postId])
+}
+
+model PostLike {
+  id        String   @id @default(cuid())
+  postId    String
+  post      Post     @relation(fields: [postId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@unique([postId, userId])
 }
 
 model AssignmentSubmission {

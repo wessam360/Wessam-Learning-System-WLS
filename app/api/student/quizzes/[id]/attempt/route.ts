@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { getSession } from '@/lib/auth';
-import { selectQuestionsForStudent } from '@/lib/quiz-randomizer';
+import { selectQuestionsForStudent, shuffleOptionsForStudent } from '@/lib/quiz-randomizer';
 
 export const dynamic = 'force-dynamic';
 
@@ -15,13 +15,25 @@ function computeExpiresAt(startedAt: Date, durationMinutes: number | null, closi
 }
 
 function gradeQuestions(
-  questions: { id: string; correctOption: number; marks: number }[],
-  studentAnswers: Record<string, number>
+  questions: { id: string; options: string; correctOption: number; marks: number }[],
+  studentAnswers: Record<string, string>,
+  quizId: string,
+  studentId: string
 ): number {
   let score = 0;
   for (const question of questions) {
-    const selected = studentAnswers[question.id];
-    if (typeof selected === 'number' && selected === question.correctOption) {
+    const selectedText = studentAnswers[question.id];
+    if (typeof selectedText !== 'string') continue;
+
+    let optionsArray: string[] = [];
+    try {
+      optionsArray = JSON.parse(question.options);
+    } catch {
+      optionsArray = ['A', 'B', 'C', 'D'];
+    }
+
+    const correctText = optionsArray[question.correctOption];
+    if (selectedText === correctText) {
       score += question.marks;
     }
   }
@@ -121,7 +133,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
     const expiresAt = computeExpiresAt(attempt.startedAt, quiz.durationMinutes, quiz.closingTime);
     const remainingSeconds = Math.max(0, Math.floor((expiresAt.getTime() - now.getTime()) / 1000));
 
-    let savedAnswers: Record<string, number> = {};
+    let savedAnswers: Record<string, string> = {};
     try {
       savedAnswers = JSON.parse(attempt.answers || '{}');
     } catch {
@@ -132,12 +144,13 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
       quiz.questions,
       quiz.questionsPerStudent,
       quiz.id,
-      session.id
+      session.id,
+      attempt.shuffleSeed ?? 0
     );
 
     // If session timer already expired while student closed tab / reloaded, finalize & auto-submit
     if (remainingSeconds <= 0) {
-      const finalScore = gradeQuestions(selectedQuestions, savedAnswers);
+      const finalScore = gradeQuestions(selectedQuestions, savedAnswers as Record<string, string>, quiz.id, session.id);
       await prisma.quizAttempt.update({
         where: { id: attempt.id },
         data: {
@@ -151,7 +164,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
       );
     }
 
-    // Strip correctOption before sending questions to the client
+// Strip correctOption before sending questions to the client; shuffle options per student
     const sanitizedQuestions = selectedQuestions.map((q) => {
       let optionsArray: string[] = [];
       try {
@@ -159,10 +172,18 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
       } catch {
         optionsArray = ['A', 'B', 'C', 'D'];
       }
+      const { shuffledOptions } = shuffleOptionsForStudent(
+        optionsArray,
+        q.correctOption,
+        quiz.id,
+        session.id,
+        q.id,
+        attempt.shuffleSeed ?? 0
+      );
       return {
         id: q.id,
         questionText: q.questionText,
-        options: optionsArray,
+        options: shuffledOptions,
         marks: q.marks,
       };
     });
@@ -298,11 +319,12 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       quiz.questions,
       quiz.questionsPerStudent,
       quiz.id,
-      session.id
+      session.id,
+      existingAttempt?.shuffleSeed ?? 0
     );
 
     const studentAnswers = answers && typeof answers === 'object' ? answers : {};
-    const calculatedScore = gradeQuestions(assignedQuestions, studentAnswers);
+    const calculatedScore = gradeQuestions(assignedQuestions, studentAnswers as Record<string, string>, quiz.id, session.id);
 
     const attempt = existingAttempt
       ? await prisma.quizAttempt.update({

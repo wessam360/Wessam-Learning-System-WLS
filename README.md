@@ -48,7 +48,7 @@ A robust, full-stack enterprise learning and evaluation platform built to stream
 
 | Role | Identifier / Email | Default Password | Access Portal |
 | :--- | :--- | :--- | :--- |
-| **Master Admin** | `wessamaftab@gmail.com` | `Sami@n78600` | `/admin/dashboard` |
+| **Master Admin** | `wessamaftab@gmail.com` | `default@123` | `/admin/dashboard` |
 | **Lead Trainer** | `trainer@wls.edu` | `TrainerPass123!` | `/trainer/dashboard` |
 | **Student 1** | `REG-2026-001` or `ali@student.wls.edu` | `StudentPass123!` | `/student/dashboard` |
 | **Student 2** | `REG-2026-002` or `fatima@student.wls.edu` | `StudentPass123!` | `/student/dashboard` |
@@ -86,7 +86,7 @@ See [DEPLOYMENT.md](file:///DEPLOYMENT.md) for full instructions:
 4. Add environment variables:
    - `JWT_SECRET`
    - `ADMIN_EMAIL`: `wessamaftab@gmail.com`
-   - `ADMIN_PASSWORD`: `Sami@n78600`
+   - `ADMIN_PASSWORD`: `default@123`
    - `ADMIN_NAME`: `Wessam Aftab (Master Admin)`
 
 ---

@@ -93,6 +93,13 @@ WLS is a high-performance Learning Management System designed for class orchestr
 - FNV-1a hash + Mulberry32 PRNG + Fisher-Yates shuffle
 - Ensures distinct subsets per student
 
+### Tab Switch Reshuffle
+- Tab switch triggers question and option reshuffle
+- Answers stored as option text (survive reshuffling)
+- New API: POST /api/student/quizzes/[id]/reshuffle (increments shuffleSeed)
+- shuffleSeed changes deterministic seed for question selection and option shuffling
+- Student's progress preserved (answers keyed by option text, not index)
+
 ### Quiz Rescheduling
 - Trainer can reschedule any quiz (change opening/closing times and duration)
 - "Reschedule" button on each quiz card in trainer dashboard
@@ -329,6 +336,57 @@ WLS is a high-performance Learning Management System designed for class orchestr
 
 ---
 
-*Last updated: November 2026*
+## Student Profile
+- View profile (name, email, registration ID, phone)
+- Edit bio (textarea)
+- Change email address (with duplicate check)
+- Change phone number
+- Upload profile photo (base64, max 2MB)
+- Change password (requires current password verification)
+- Password validation (min 6 characters, confirm match)
+- Profile API: GET/PATCH /api/student/profile
 *Developer: Wessam Aftab*
 *Project: Wessam Learning System (WLS)*
+## Social Feed
+- Feed tab in student and trainer dashboards
+- Post text queries (max 2000 chars) with optional class filter
+- Filter posts by specific class/course
+- Students see posts from enrolled classes + global posts
+- Trainers see posts from assigned classes
+- Like/unlike posts
+- Comment on posts
+- Expandable comments section
+- Author info with role badge and profile photo
+- Class badge on posts
+- API: GET/POST /api/feed, GET/POST /api/feed/[id]/comments, POST /api/feed/[id]/like
+
+### Post & Comment Management
+- Edit posts (author only)
+- Delete posts (author, admin, or trainer for assigned classes)
+- Edit comments (author only)
+- Delete comments (author, admin, or trainer)
+- API: PATCH/DELETE /api/feed/[id], PATCH/DELETE /api/feed/[id]/comments/[commentId]
+
+### Multi-Class Post Targeting
+- Posts can target multiple classes simultaneously
+- Toggle button UI for selecting target classes
+- Filter dropdown for viewing posts by class
+- Global posts (no class) visible to all
+- PostClass junction table (postId, classId)
+
+### Full-Screen Social Feed
+- Dedicated /feed page (full screen, not a dashboard tab)
+- Removed from dashboard sidebars
+- Accessible via MessageCircle icon in navbar (logged-in users only)
+- Includes post composer, class filter, multi-class targeting, likes, comments
+
+### Profile Editing in Feed
+- Profile button in feed top bar (replaces logout)
+- Edit profile: bio, email, phone, photo, password
+- Profile panel with all editing fields
+- Profile API accessible to all authenticated users (not just students)
+
+### Navbar Social Feed Access
+- MessageCircle (Feed) icon in navbar for all authenticated users
+- Students, trainers, and admin (master) can access /feed
+- Active state highlighting when on /feed page

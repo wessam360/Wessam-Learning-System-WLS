@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { getSession } from '@/lib/auth';
-import { selectQuestionsForStudent } from '@/lib/quiz-randomizer';
+import { selectQuestionsForStudent, shuffleOptionsForStudent } from '@/lib/quiz-randomizer';
 
 export const dynamic = 'force-dynamic';
 
@@ -47,9 +47,10 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
       );
     }
 
-    let studentAnswersMap: Record<string, number> = {};
+    let studentAnswersMap: Record<string, string> = {};
     try {
-      studentAnswersMap = JSON.parse(attempt.answers);
+      const parsed = JSON.parse(attempt.answers);
+      if (typeof parsed === 'object' && parsed !== null) studentAnswersMap = parsed;
     } catch {
       studentAnswersMap = {};
     }
@@ -58,7 +59,8 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
       quiz.questions,
       quiz.questionsPerStudent,
       quiz.id,
-      session.id
+      session.id,
+      attempt.shuffleSeed ?? 0
     );
 
     const reviewQuestions = assignedQuestions.map((q) => {
@@ -69,15 +71,26 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
         optionsArray = ['A', 'B', 'C', 'D'];
       }
 
-      const selectedIdx = studentAnswersMap[q.id];
-      const isCorrect = typeof selectedIdx === 'number' && selectedIdx === q.correctOption;
+      const { shuffledOptions, shuffledCorrect } = shuffleOptionsForStudent(
+        optionsArray,
+        q.correctOption,
+        quiz.id,
+        session.id,
+        q.id,
+        attempt.shuffleSeed ?? 0
+      );
+
+      const selectedText = studentAnswersMap[q.id];
+      const selectedIdx = typeof selectedText === 'string' ? shuffledOptions.indexOf(selectedText) : null;
+      const correctText = optionsArray[q.correctOption];
+      const isCorrect = typeof selectedText === 'string' && selectedText === correctText;
 
       return {
         id: q.id,
         questionText: q.questionText,
-        options: optionsArray,
-        selectedOption: selectedIdx !== undefined ? selectedIdx : null,
-        correctOption: q.correctOption,
+        options: shuffledOptions,
+        selectedOption: selectedIdx !== null && selectedIdx >= 0 ? selectedIdx : null,
+        correctOption: shuffledCorrect,
         isCorrect,
         marks: q.marks,
       };

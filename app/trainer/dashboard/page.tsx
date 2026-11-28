@@ -1741,7 +1741,7 @@ const handleRescheduleQuiz = async (e: React.FormEvent) => {
             </div>
           </div>
         )}
-        {activeTab === 'STUDENT_DIRECTORY' && (
+{activeTab === 'STUDENT_DIRECTORY' && (
           <StudentDirectory
             apiBase="/api/trainer"
             classes={classes}

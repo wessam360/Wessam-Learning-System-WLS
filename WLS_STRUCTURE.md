@@ -415,7 +415,7 @@ JWT_SECRET="wls_super_secret_jwt_key_2026_wessam_learning_system_secure_786"
 
 # Master Admin bootstrap
 ADMIN_EMAIL="wessamaftab@gmail.com"
-ADMIN_PASSWORD="Sami@n78600"
+ADMIN_PASSWORD="default@123"
 ADMIN_NAME="Wessam Aftab (Master Admin)"
 ```
 
@@ -444,7 +444,7 @@ npm run lint       # ESLint check
 
 | Role | Login | Password |
 |------|-------|----------|
-| Admin | `wessamaftab@gmail.com` | `Sami@n78600` |
+| Admin | `wessamaftab@gmail.com` | `default@123` |
 | Trainer | `wessam.trainer@wls.edu` | `TrainerPass123!` |
 | Student | `REG-1001` | `student123` |
 | Student | `REG-1002` | `student123` |

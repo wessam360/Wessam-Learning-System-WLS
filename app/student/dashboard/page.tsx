@@ -83,12 +83,12 @@ export default function StudentDashboardPage() {
     checkAuth();
   }, []);
 
-  const [activeTab, setActiveTab] = useState<'OVERVIEW' | 'QUIZZES' | 'ASSIGNMENTS' | 'GRADES'>('OVERVIEW');
+  const [activeTab, setActiveTab] = useState<'OVERVIEW' | 'QUIZZES' | 'ASSIGNMENTS' | 'GRADES' | 'FEED'>('OVERVIEW');
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
   const [quizzes, setQuizzes] = useState<QuizItem[]>([]);
   const [assignments, setAssignments] = useState<AssignmentItem[]>([]);
-  const [studentProfile, setStudentProfile] = useState<any | null>(null);
+const [studentProfile, setStudentProfile] = useState<any | null>(null);
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -143,7 +143,6 @@ export default function StudentDashboardPage() {
   useEffect(() => {
     fetchData();
   }, []);
-
   // Exam Countdown Timer
   useEffect(() => {
     if (!activeExam) return;
