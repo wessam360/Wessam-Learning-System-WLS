@@ -6,148 +6,179 @@ import {
   ArrowRight,
   Timer,
   Upload,
-  BookOpen,
   Award,
   Layers,
+  MessageCircle,
+  RefreshCw,
+  ShieldAlert,
+  Zap,
+  Lock,
+  GraduationCap,
 } from 'lucide-react';
+
+const features = [
+  { icon: Layers, title: 'Multi-Role RBAC', desc: 'JWT cookies, role hierarchy, up-to-down access control.', color: 'blue' },
+  { icon: Timer, title: 'Anti-Leak Quiz Engine', desc: 'Server-anchored timers, per-student question randomization, option shuffling.', color: 'indigo' },
+  { icon: ShieldAlert, title: 'Exam Proctoring', desc: 'Fullscreen enforcement, tab switch detection, escalating suspension.', color: 'red' },
+  { icon: Upload, title: 'Transactional Ingestion', desc: 'Bulk CSV/Excel student import inside PostgreSQL transactions.', color: 'emerald' },
+  { icon: Award, title: 'Excel Matrix Export', desc: 'Styled .xlsx evaluation matrices with totals, percentages, letter grades.', color: 'amber' },
+  { icon: MessageCircle, title: 'Social Learning Feed', desc: 'Multi-class targeted posts, comments, likes, profile editing.', color: 'purple' },
+  { icon: RefreshCw, title: 'Quiz Rescheduling', desc: 'Reschedule quizzes, clear previous attempts, students retake.', color: 'cyan' },
+  { icon: Zap, title: 'Per-Student Randomization', desc: 'FNV-1a + Mulberry32 PRNG, Fisher-Yates shuffle per student.', color: 'orange' },
+];
+
+const portals = [
+  {
+    href: '/student/dashboard',
+    title: 'Student Portal',
+    desc: 'Timed exams, anti-leak MCQs, reviews, assignments, social feed.',
+    icon: GraduationCap,
+    color: 'emerald',
+    cta: 'Access Student Portal',
+  },
+  {
+    href: '/trainer/dashboard',
+    title: 'Trainer Portal',
+    desc: 'Text-to-MCQ engine, grading, rescheduling, Excel export.',
+    icon: UserCheck,
+    color: 'blue',
+    cta: 'Access Trainer Portal',
+  },
+  {
+    href: '/admin/dashboard',
+    title: 'Master Admin',
+    desc: 'Class orchestration, faculty onboarding, bulk CSV ingestion.',
+    icon: ShieldCheck,
+    color: 'purple',
+    cta: 'Access Master Admin',
+  },
+];
+
+const colorMap: Record<string, { bg: string; border: string; text: string; glow: string }> = {
+  blue: { bg: 'bg-blue-500/10', border: 'border-blue-500/30', text: 'text-blue-500', glow: 'shadow-blue-500/20' },
+  indigo: { bg: 'bg-indigo-500/10', border: 'border-indigo-500/30', text: 'text-indigo-500', glow: 'shadow-indigo-500/20' },
+  red: { bg: 'bg-red-500/10', border: 'border-red-500/30', text: 'text-red-500', glow: 'shadow-red-500/20' },
+  emerald: { bg: 'bg-emerald-500/10', border: 'border-emerald-500/30', text: 'text-emerald-500', glow: 'shadow-emerald-500/20' },
+  amber: { bg: 'bg-amber-500/10', border: 'border-amber-500/30', text: 'text-amber-500', glow: 'shadow-amber-500/20' },
+  purple: { bg: 'bg-purple-500/10', border: 'border-purple-500/30', text: 'text-purple-500', glow: 'shadow-purple-500/20' },
+  cyan: { bg: 'bg-cyan-500/10', border: 'border-cyan-500/30', text: 'text-cyan-500', glow: 'shadow-cyan-500/20' },
+  orange: { bg: 'bg-orange-500/10', border: 'border-orange-500/30', text: 'text-orange-500', glow: 'shadow-orange-500/20' },
+};
 
 export default function HomePage() {
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-12 md:space-y-16">
-      {/* Hero Section */}
-      <section className="text-center relative py-12 px-4 sm:px-8 lg:px-12 rounded-3xl bg-gradient-to-b from-blue-500/10 via-[var(--card-bg)] to-[var(--card-bg)] border border-[var(--card-border)] shadow-xl overflow-hidden">
-        <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-80 sm:w-[500px] h-80 sm:h-[500px] bg-blue-500/10 rounded-full blur-3xl pointer-events-none" />
+    <div className="min-h-screen w-full">
+      {/* Hero */}
+      <section className="relative overflow-hidden">
+        <div className="absolute inset-0 bg-gradient-to-br from-blue-600/5 via-transparent to-purple-600/5 pointer-events-none" />
+        <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[800px] h-[800px] bg-blue-500/5 rounded-full blur-3xl pointer-events-none" />
 
-        <img
-          src="/images.png"
-          alt="WLS Logo"
-          className="mx-auto mb-5 w-20 h-20 sm:w-24 sm:h-24 rounded-2xl object-cover shadow-lg shadow-blue-500/30"
-        />
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-20 pb-24 text-center relative z-10">
 
-        <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-blue-50 dark:bg-blue-950/80 border border-blue-200 dark:border-blue-700/80 text-blue-600 dark:text-blue-400 text-xs font-semibold mb-5 shadow-sm">
-          <Sparkles className="w-3.5 h-3.5" />
-          Enterprise Learning & Evaluation Platform
-        </div>
+          <div className="flex justify-center mb-8">
+            <img
+              src="/images.png"
+              alt="WLS"
+              className="w-24 h-24 sm:w-32 sm:h-32 rounded-3xl object-cover shadow-2xl shadow-blue-500/30 ring-4 ring-blue-500/10"
+            />
+          </div>
 
-        <h1 className="text-3xl sm:text-5xl font-extrabold tracking-tight text-[var(--foreground)] max-w-3xl mx-auto leading-tight">
-          Wessam Learning System <span className="text-blue-500">(WLS)</span>
-        </h1>
+          <h1 className="text-4xl sm:text-6xl lg:text-7xl font-black tracking-tight text-[var(--foreground)] max-w-4xl mx-auto leading-[1.1]">
+            Wessam Learning System
+            <span className="block text-transparent bg-clip-text bg-gradient-to-r from-blue-500 to-purple-500 mt-2">
+              (WLS)
+            </span>
+          </h1>
 
-        <p className="mt-4 text-sm sm:text-base text-[var(--muted-text)] max-w-2xl mx-auto font-medium leading-relaxed">
-          A high-performance academic management platform built for class orchestration, automated text-to-MCQ quiz generation, coursework tracking, and consolidated Excel evaluation matrix reporting.
-        </p>
+          <p className="mt-6 text-base sm:text-lg text-[var(--muted-text)] max-w-2xl mx-auto font-medium leading-relaxed">
+            A high-performance academic platform for class orchestration, automated quiz generation,
+            coursework tracking, social learning, and consolidated evaluation reporting.
+          </p>
 
-        {/* 3-Role Direct Portal Access Cards */}
-        <div className="mt-10 grid grid-cols-1 md:grid-cols-3 gap-5 max-w-5xl mx-auto text-left">
-          {/* Student Portal Card */}
-          <Link
-            href="/student/dashboard"
-            className="wls-card p-6 border border-[var(--card-border)] hover:border-emerald-500/70 group transition-all duration-300 relative overflow-hidden flex flex-col justify-between"
-          >
-            <div>
-              <img
-                src="/images.png"
-                alt="Student Portal"
-                className="w-11 h-11 rounded-xl object-cover bg-emerald-500/10 border border-emerald-500/30 mb-4 group-hover:scale-110 transition-transform"
-              />
-              <h3 className="text-base font-bold text-[var(--foreground)] group-hover:text-emerald-500 transition-colors flex items-center justify-between">
-                Student Examination Portal
-                <ArrowRight className="w-4 h-4 opacity-0 group-hover:opacity-100 group-hover:translate-x-1 transition-all" />
-              </h3>
-              <p className="text-xs text-[var(--muted-text)] mt-2 leading-relaxed">
-                Live countdown timed exams, anti-leak MCQ question delivery, post-deadline answer reviews, and assignment submission dropzone.
-              </p>
-            </div>
-            <div className="mt-6 pt-4 border-t border-[var(--card-border)] flex items-center text-xs font-semibold text-emerald-500">
-              Access Student Exam Portal &rarr;
-            </div>
-          </Link>
-
-          {/* Trainer Portal Card */}
-          <Link
-            href="/trainer/dashboard"
-            className="wls-card p-6 border border-[var(--card-border)] hover:border-blue-500/70 group transition-all duration-300 relative overflow-hidden flex flex-col justify-between"
-          >
-            <div>
-              <div className="w-11 h-11 rounded-xl bg-blue-500/10 border border-blue-500/30 flex items-center justify-center text-blue-500 mb-4 group-hover:scale-110 transition-transform">
-                <UserCheck className="w-5 h-5" />
-              </div>
-              <h3 className="text-base font-bold text-[var(--foreground)] group-hover:text-blue-500 transition-colors flex items-center justify-between">
-                Trainer Faculty Portal
-                <ArrowRight className="w-4 h-4 opacity-0 group-hover:opacity-100 group-hover:translate-x-1 transition-all" />
-              </h3>
-              <p className="text-xs text-[var(--muted-text)] mt-2 leading-relaxed">
-                Automated text-to-MCQ quiz engine (up to 50 questions), strict opening/closing locks, assignment grading, and 1-click Excel evaluation matrix downloads.
-              </p>
-            </div>
-            <div className="mt-6 pt-4 border-t border-[var(--card-border)] flex items-center text-xs font-semibold text-blue-500">
-              Access Trainer Portal &rarr;
-            </div>
-          </Link>
-
-          {/* Master Admin Card */}
-          <Link
-            href="/admin/dashboard"
-            className="wls-card p-6 border border-[var(--card-border)] hover:border-purple-500/70 group transition-all duration-300 relative overflow-hidden flex flex-col justify-between"
-          >
-            <div>
-              <div className="w-11 h-11 rounded-xl bg-purple-500/10 border border-purple-500/30 flex items-center justify-center text-purple-500 mb-4 group-hover:scale-110 transition-transform">
-                <ShieldCheck className="w-5 h-5" />
-              </div>
-              <h3 className="text-base font-bold text-[var(--foreground)] group-hover:text-purple-500 transition-colors flex items-center justify-between">
-                Master Admin Control
-                <ArrowRight className="w-4 h-4 opacity-0 group-hover:opacity-100 group-hover:translate-x-1 transition-all" />
-              </h3>
-              <p className="text-xs text-[var(--muted-text)] mt-2 leading-relaxed">
-                Class batch orchestration, faculty onboarding & assignment, and transactional bulk student registration via CSV.
-              </p>
-            </div>
-            <div className="mt-6 pt-4 border-t border-[var(--card-border)] flex items-center text-xs font-semibold text-purple-500">
-              Access Master Admin &rarr;
-            </div>
-          </Link>
+          <div className="mt-10 flex flex-wrap items-center justify-center gap-4">
+            <Link
+              href="/login"
+              className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-blue-600 text-white font-semibold text-sm shadow-lg shadow-blue-500/30 hover:bg-blue-700 hover:shadow-xl hover:shadow-blue-500/40 transition-all duration-300 hover:-translate-y-0.5"
+            >
+              Get Started <ArrowRight className="w-4 h-4" />
+            </Link>
+            <Link
+              href="/feed"
+              className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-[var(--card-bg)] border border-[var(--card-border)] text-[var(--foreground)] font-semibold text-sm hover:border-blue-500/50 hover:shadow-lg transition-all duration-300 hover:-translate-y-0.5"
+            >
+              <MessageCircle className="w-4 h-4" /> Social Feed
+            </Link>
+          </div>
         </div>
       </section>
 
-      {/* Feature Architecture Matrix */}
-      <section className="space-y-6">
-        <div className="text-center space-y-1">
-          <h2 className="text-xl sm:text-2xl font-bold text-[var(--foreground)]">Enterprise LMS Engine Architecture</h2>
-          <p className="text-xs text-[var(--muted-text)]">Engineered for academic precision, security, and scalability</p>
+      {/* Portal Cards */}
+      <section className="max-w-6xl mx-auto px-4 sm:px-6 py-12">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+          {portals.map((portal) => {
+            const c = colorMap[portal.color];
+            const Icon = portal.icon;
+            return (
+              <Link
+                key={portal.href}
+                href={portal.href}
+                className={`group relative overflow-hidden rounded-2xl border ${c.border} bg-[var(--card-bg)] p-6 transition-all duration-500 hover:shadow-2xl ${c.glow} hover:-translate-y-1`}
+              >
+                <div className={`absolute -top-12 -right-12 w-32 h-32 ${c.bg} rounded-full blur-2xl pointer-events-none group-hover:scale-150 transition-transform duration-700`} />
+                <div className="relative z-10">
+                  <div className={`w-12 h-12 rounded-xl ${c.bg} border ${c.border} flex items-center justify-center ${c.text} mb-4 group-hover:scale-110 transition-transform duration-300`}>
+                    <Icon className="w-6 h-6" />
+                  </div>
+                  <h3 className="text-lg font-bold text-[var(--foreground)] mb-2">{portal.title}</h3>
+                  <p className="text-xs text-[var(--muted-text)] leading-relaxed mb-4">{portal.desc}</p>
+                  <div className={`flex items-center text-xs font-semibold ${c.text} group-hover:gap-2 transition-all`}>
+                    {portal.cta} <ArrowRight className="w-3.5 h-3.5 ml-1 group-hover:translate-x-1 transition-transform" />
+                  </div>
+                </div>
+              </Link>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* Features Grid */}
+      <section className="max-w-6xl mx-auto px-4 sm:px-6 py-12">
+        <div className="text-center mb-10">
+          <h2 className="text-2xl sm:text-3xl font-bold text-[var(--foreground)]">Platform Capabilities</h2>
+          <p className="text-sm text-[var(--muted-text)] mt-2">Engineered for academic precision, security, and scalability</p>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          <div className="wls-card p-5 space-y-2">
-            <Layers className="w-6 h-6 text-blue-500" />
-            <h4 className="text-sm font-bold text-[var(--foreground)]">Multi-Role RBAC</h4>
-            <p className="text-xs text-[var(--muted-text)] leading-relaxed">
-              Role-guarded routes with HTTP-only JWT cookies for Master Admin, Faculty Trainers, and Enrolled Students.
-            </p>
-          </div>
+          {features.map((f) => {
+            const c = colorMap[f.color];
+            const Icon = f.icon;
+            return (
+              <div
+                key={f.title}
+                className="group wls-card p-5 space-y-3 border border-[var(--card-border)] transition-all duration-300 hover:shadow-lg hover:-translate-y-0.5"
+              >
+                <div className={`w-10 h-10 rounded-xl ${c.bg} border ${c.border} flex items-center justify-center ${c.text} group-hover:scale-110 transition-transform duration-300`}>
+                  <Icon className="w-5 h-5" />
+                </div>
+                <h4 className="text-sm font-bold text-[var(--foreground)]">{f.title}</h4>
+                <p className="text-xs text-[var(--muted-text)] leading-relaxed">{f.desc}</p>
+              </div>
+            );
+          })}
+        </div>
+      </section>
 
-          <div className="wls-card p-5 space-y-2">
-            <Timer className="w-6 h-6 text-indigo-500" />
-            <h4 className="text-sm font-bold text-[var(--foreground)]">Text-to-MCQ Engine</h4>
-            <p className="text-xs text-[var(--muted-text)] leading-relaxed">
-              Format up to 50 text questions instantly into structured MCQs with strict opening and closing deadline locks.
-            </p>
-          </div>
-
-          <div className="wls-card p-5 space-y-2">
-            <Upload className="w-6 h-6 text-emerald-500" />
-            <h4 className="text-sm font-bold text-[var(--foreground)]">Transactional Ingestion</h4>
-            <p className="text-xs text-[var(--muted-text)] leading-relaxed">
-              Mass student CSV ingestion executed inside PostgreSQL transaction blocks (BEGIN/COMMIT/ROLLBACK) for integrity.
-            </p>
-          </div>
-
-          <div className="wls-card p-5 space-y-2">
-            <Award className="w-6 h-6 text-amber-500" />
-            <h4 className="text-sm font-bold text-[var(--foreground)]">Consolidated Excel Matrix</h4>
-            <p className="text-xs text-[var(--muted-text)] leading-relaxed">
-              1-click streaming export of styled .xlsx evaluation matrices with totals, percentages, and final letter grades.
-            </p>
-          </div>
+      {/* Footer CTA */}
+      <section className="max-w-4xl mx-auto px-4 sm:px-6 py-12 text-center">
+        <div className="space-y-4">
+          <h2 className="text-2xl sm:text-3xl font-bold text-[var(--foreground)]">Ready to get started?</h2>
+          <p className="text-sm text-[var(--muted-text)]">Join Wessam Learning System and transform your academic workflow.</p>
+          <Link
+            href="/login"
+            className="inline-flex items-center gap-2 px-8 py-3.5 rounded-xl bg-gradient-to-r from-blue-600 to-purple-600 text-white font-bold text-sm shadow-xl shadow-blue-500/30 hover:shadow-2xl hover:shadow-blue-500/40 transition-all duration-300 hover:-translate-y-0.5"
+          >
+            Login Now <ArrowRight className="w-4 h-4" />
+          </Link>
         </div>
       </section>
     </div>
