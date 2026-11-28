@@ -23,6 +23,7 @@ model User {
   trainerClasses        ClassTrainer[]
   studentClasses        ClassStudent[]
   quizAttempts          QuizAttempt[]
+  quizSuspensions       QuizSuspension[]
   assignmentSubmissions AssignmentSubmission[]
 }
 
@@ -76,6 +77,7 @@ model Quiz {
 
   questions Question[]
   attempts  QuizAttempt[]
+  suspensions QuizSuspension[]
 }
 
 model Question {
@@ -116,6 +118,21 @@ model Assignment {
   updatedAt   DateTime @updatedAt
 
   submissions AssignmentSubmission[]
+}
+
+model QuizSuspension {
+  id             String    @id @default(cuid())
+  quizId         String
+  quiz           Quiz      @relation(fields: [quizId], references: [id], onDelete: Cascade)
+  studentId      String
+  student        User      @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  violationCount Int       @default(0) // Number of tab switch violations
+  suspensionLevel Int      @default(0) // 0=none, 1=1hr, 2=2hr, 3=permanent
+  suspendedUntil DateTime? // Null = not suspended or permanent
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@unique([quizId, studentId])
 }
 
 model AssignmentSubmission {

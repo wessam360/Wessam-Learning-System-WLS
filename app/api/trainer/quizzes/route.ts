@@ -53,6 +53,85 @@ export async function GET(req: Request) {
   }
 }
 
+export async function PATCH(req: Request) {
+  try {
+    const session = await getSession();
+    if (!session || !hasRoleAccess(session.role, 'TRAINER')) {
+      return NextResponse.json({ error: 'Unauthorized.' }, { status: 401 });
+    }
+
+    const body = await req.json();
+    const { quizId, openingTime, closingTime, durationMinutes } = body;
+
+    if (!quizId) {
+      return NextResponse.json({ error: 'quizId is required.' }, { status: 400 });
+    }
+
+    const quiz = await prisma.quiz.findUnique({ where: { id: quizId } });
+    if (!quiz) {
+      return NextResponse.json({ error: 'Quiz not found.' }, { status: 404 });
+    }
+
+    const updateData: Record<string, unknown> = {};
+
+    if (openingTime) {
+      const openDate = new Date(openingTime);
+      if (isNaN(openDate.getTime())) {
+        return NextResponse.json({ error: 'Invalid opening datetime.' }, { status: 400 });
+      }
+      updateData.openingTime = openDate;
+    }
+
+    if (closingTime) {
+      const closeDate = new Date(closingTime);
+      if (isNaN(closeDate.getTime())) {
+        return NextResponse.json({ error: 'Invalid closing datetime.' }, { status: 400 });
+      }
+      updateData.closingTime = closeDate;
+    }
+
+    if (updateData.openingTime && updateData.closingTime) {
+      if ((updateData.closingTime as Date) <= (updateData.openingTime as Date)) {
+        return NextResponse.json({ error: 'Closing time must be after opening time.' }, { status: 400 });
+      }
+    } else if (updateData.openingTime && !updateData.closingTime) {
+      if ((updateData.openingTime as Date) >= quiz.closingTime) {
+        return NextResponse.json({ error: 'New opening time must be before current closing time.' }, { status: 400 });
+      }
+    } else if (!updateData.openingTime && updateData.closingTime) {
+      if ((updateData.closingTime as Date) <= quiz.openingTime) {
+        return NextResponse.json({ error: 'New closing time must be after current opening time.' }, { status: 400 });
+      }
+    }
+
+    if (durationMinutes !== undefined) {
+      const parsed = durationMinutes === null || durationMinutes === '' ? null : Number(durationMinutes);
+      if (parsed !== null && (isNaN(parsed) || parsed < 1)) {
+        return NextResponse.json({ error: 'Duration must be at least 1 minute or null.' }, { status: 400 });
+      }
+      updateData.durationMinutes = parsed;
+    }
+
+    // Reschedule: update quiz + delete all old attempts (marks removed)
+    const [updatedQuiz] = await prisma.$transaction([
+      prisma.quiz.update({
+        where: { id: quizId },
+        data: updateData,
+        include: { questions: true, _count: { select: { questions: true, attempts: true } } },
+      }),
+      prisma.quizAttempt.deleteMany({ where: { quizId } }),
+    ]);
+
+    return NextResponse.json({
+      success: true,
+      message: 'Quiz rescheduled. All previous student attempts and marks have been cleared.',
+      quiz: updatedQuiz,
+    });
+  } catch (error) {
+    console.error('Reschedule quiz error:', error);
+    return NextResponse.json({ error: 'Failed to reschedule quiz.' }, { status: 500 });
+  }
+}
 export async function POST(req: Request) {
   try {
     const session = await getSession();

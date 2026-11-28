@@ -36,6 +36,28 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
     }
 
     const { id } = await params;
+
+    // Check suspension status
+    const suspension = await prisma.quizSuspension.findUnique({
+      where: { quizId_studentId: { quizId: id, studentId: session.id } },
+    });
+    if (suspension) {
+      const now = new Date();
+      let isSuspended = false;
+      if (suspension.suspensionLevel >= 3) {
+        isSuspended = true;
+      } else if (suspension.suspendedUntil && now < suspension.suspendedUntil) {
+        isSuspended = true;
+      }
+      if (isSuspended) {
+        const msg =
+          suspension.suspensionLevel >= 3
+            ? 'You have been permanently suspended from this exam due to repeated violations.'
+            : `You are suspended from this exam until ${suspension.suspendedUntil?.toLocaleString()}.`;
+        return NextResponse.json({ error: msg }, { status: 403 });
+      }
+    }
+
     const quiz = await prisma.quiz.findUnique({
       where: { id },
       include: {
@@ -223,6 +245,20 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     const { id } = await params;
     const body = await req.json();
     const { answers } = body;
+
+    // Check suspension
+    const suspension = await prisma.quizSuspension.findUnique({
+      where: { quizId_studentId: { quizId: id, studentId: session.id } },
+    });
+    if (suspension) {
+      const now = new Date();
+      let isSuspended = false;
+      if (suspension.suspensionLevel >= 3) isSuspended = true;
+      else if (suspension.suspendedUntil && now < suspension.suspendedUntil) isSuspended = true;
+      if (isSuspended) {
+        return NextResponse.json({ error: 'You are suspended from this exam.' }, { status: 403 });
+      }
+    }
 
     const quiz = await prisma.quiz.findUnique({
       where: { id },

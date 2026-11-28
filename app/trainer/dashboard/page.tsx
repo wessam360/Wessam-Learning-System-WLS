@@ -83,6 +83,12 @@ export default function TrainerDashboardPage() {
   const [quizzes, setQuizzes] = useState<any[]>([]);
   const [loadingQuizzes, setLoadingQuizzes] = useState(false);
   const [showQuizModal, setShowQuizModal] = useState(false);
+  // Reschedule state
+  const [rescheduleQuiz, setRescheduleQuiz] = useState<any | null>(null);
+  const [rescheduleOpening, setRescheduleOpening] = useState('');
+  const [rescheduleClosing, setRescheduleClosing] = useState('');
+  const [rescheduleDuration, setRescheduleDuration] = useState('');
+  const [rescheduling, setRescheduling] = useState(false);
   const [quizTitle, setQuizTitle] = useState('');
   const [openingTime, setOpeningTime] = useState('');
   const [closingTime, setClosingTime] = useState('');
@@ -424,6 +430,44 @@ export default function TrainerDashboardPage() {
       setError(err.message);
     } finally {
       setCreatingQuiz(false);
+    }
+  };
+
+const handleRescheduleQuiz = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!rescheduleQuiz || !rescheduleOpening || !rescheduleClosing) {
+      setError('Please set both opening and closing times.');
+      return;
+    }
+    if (new Date(rescheduleClosing) <= new Date(rescheduleOpening)) {
+      setError('Closing time must be after opening time.');
+      return;
+    }
+    setRescheduling(true);
+    setError(null);
+    try {
+      const res = await fetch('/api/trainer/quizzes', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          quizId: rescheduleQuiz.id,
+          openingTime: rescheduleOpening,
+          closingTime: rescheduleClosing,
+          durationMinutes: rescheduleDuration.trim() || null,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed to reschedule quiz');
+      setSuccess(`Quiz "${data.quiz.title}" rescheduled. All previous student attempts and marks cleared.`);
+      setRescheduleQuiz(null);
+      setRescheduleOpening('');
+      setRescheduleClosing('');
+      setRescheduleDuration('');
+      fetchClassDetails(selectedClassId);
+    } catch (err: any) {
+      setError(err.message);
+    } finally {
+      setRescheduling(false);
     }
   };
 
@@ -873,9 +917,23 @@ export default function TrainerDashboardPage() {
                             : `${quiz.questions?.length || 0} Questions`}{' '}
                           ({quiz.totalMarks} Marks)
                         </span>
-                        <span className="text-[var(--muted-text)]">
-                          {quiz._count?.attempts || 0} Submissions
-                        </span>
+                        <div className="flex items-center gap-2">
+                          <span className="text-[var(--muted-text)]">
+                            {quiz._count?.attempts || 0} Submissions
+                          </span>
+                          <button
+                            onClick={() => {
+                              setRescheduleQuiz(quiz);
+                              setRescheduleOpening(new Date(quiz.openingTime).toISOString().slice(0, 16));
+                              setRescheduleClosing(new Date(quiz.closingTime).toISOString().slice(0, 16));
+                              setRescheduleDuration(quiz.durationMinutes ? String(quiz.durationMinutes) : '');
+                            }}
+                            className="wls-btn-secondary py-1 px-2.5 text-[10px] font-semibold"
+                            title="Reschedule quiz and clear all previous attempts"
+                          >
+                            <RefreshCw className="w-3 h-3" /> Reschedule
+                          </button>
+                        </div>
                       </div>
                     </div>
                   );
@@ -1222,6 +1280,90 @@ export default function TrainerDashboardPage() {
               </div>
             )}
 
+          </div>
+        )}
+
+{/* Reschedule Quiz Modal */}
+        {rescheduleQuiz && (
+          <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+            <div className="wls-card max-w-md w-full p-6 sm:p-7 space-y-5 shadow-2xl">
+              <div className="flex items-center justify-between pb-3.5 border-b border-[var(--card-border)]">
+                <div>
+                  <h3 className="text-base font-bold text-[var(--foreground)] flex items-center gap-2">
+                    <RefreshCw className="w-5 h-5 text-blue-500" /> Reschedule Quiz
+                  </h3>
+                  <p className="text-xs text-[var(--muted-text)] mt-0.5">
+                    {rescheduleQuiz.title}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => { setRescheduleQuiz(null); setError(null); }}
+                  className="text-[var(--muted-text)] hover:text-[var(--foreground)] p-1.5 rounded-lg"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              <div className="p-3.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-xs text-amber-700 dark:text-amber-300">
+                <strong>Warning:</strong> Rescheduling will delete all previous student attempts and marks for this quiz. Students will need to retake the exam.
+              </div>
+
+              <form onSubmit={handleRescheduleQuiz} className="space-y-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                  <div>
+                    <label className="text-xs font-semibold text-[var(--foreground)]">New Opening Time *</label>
+                    <input
+                      type="datetime-local"
+                      value={rescheduleOpening}
+                      onChange={(e) => setRescheduleOpening(e.target.value)}
+                      className="wls-input w-full mt-1.5 text-xs"
+                      required
+                    />
+                  </div>
+                  <div>
+                    <label className="text-xs font-semibold text-[var(--foreground)]">New Closing Time *</label>
+                    <input
+                      type="datetime-local"
+                      value={rescheduleClosing}
+                      onChange={(e) => setRescheduleClosing(e.target.value)}
+                      className="wls-input w-full mt-1.5 text-xs"
+                      required
+                    />
+                  </div>
+                </div>
+                <div>
+                  <label className="text-xs font-semibold text-[var(--foreground)]">Test Duration (Mins)</label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={600}
+                    placeholder="Leave blank for closing-time limit"
+                    value={rescheduleDuration}
+                    onChange={(e) => setRescheduleDuration(e.target.value)}
+                    className="wls-input w-full mt-1.5 text-xs"
+                  />
+                </div>
+
+                <div className="pt-2 flex justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => { setRescheduleQuiz(null); setError(null); }}
+                    className="wls-btn-secondary py-2 px-4 text-xs font-semibold"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={rescheduling}
+                    className="wls-btn-primary py-2 px-4 text-xs font-semibold shadow-md"
+                  >
+                    {rescheduling ? <Loader2 className="w-4 h-4 animate-spin" /> : <RefreshCw className="w-4 h-4" />}
+                    {rescheduling ? 'Rescheduling...' : 'Confirm Reschedule'}
+                  </button>
+                </div>
+              </form>
+            </div>
           </div>
         )}
 

@@ -50,10 +50,13 @@ export default function SecureExamPage() {
   const [submittedResult, setSubmittedResult] = useState<{ score: number; totalMarks: number } | null>(null);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [tabWarnings, setTabWarnings] = useState(0);
+  const [suspendedUntil, setSuspendedUntil] = useState<Date | null>(null);
+  const [suspensionMessage, setSuspensionMessage] = useState<string | null>(null);
   const [savingIndicator, setSavingIndicator] = useState(false);
 
   const answersRef = useRef<Record<string, number>>({});
   const submittingRef = useRef(false);
+  const lastViolationRef = useRef(0);
 
   useEffect(() => {
     answersRef.current = answers;
@@ -117,6 +120,38 @@ export default function SecureExamPage() {
     }
   }, [quizId, exitFullscreenSafe]);
 
+  const recordViolation = useCallback(() => {
+    if (submittingRef.current) return;
+    const now = Date.now();
+    // Debounce: ignore violations within 2 seconds of the last one
+    if (now - lastViolationRef.current < 2000) return;
+    lastViolationRef.current = now;
+
+    setTabWarnings((prev) => {
+      const next = Math.min(prev + 1, 10);
+      return next;
+    });
+
+// Report to backend (fire and forget)
+    fetch(`/api/student/quizzes/${quizId}/suspension`, { method: 'POST' })
+      .then((r) => r.json())
+      .then((data) => {
+        if (data.suspended) {
+          setSuspendedUntil(data.suspendedUntil ? new Date(data.suspendedUntil) : null);
+          setSuspensionMessage(data.message || 'You have been suspended from this exam.');
+          setSubmitting(true);
+          submittingRef.current = true;
+          exitFullscreenSafe();
+        } else {
+          // Update warning count from backend
+          if (data.violationCount) {
+            setTabWarnings(data.violationCount);
+          }
+        }
+      })
+      .catch(() => {});
+  }, [quizId, exitFullscreenSafe]);
+
   // Load or resume persistent exam session
   useEffect(() => {
     if (!quizId) return;
@@ -126,6 +161,21 @@ export default function SecureExamPage() {
       setLoading(true);
       setError(null);
       try {
+        // Check suspension first
+        const suspRes = await fetch(`/api/student/quizzes/${quizId}/suspension`, { cache: 'no-store' });
+        const suspData = await suspRes.json();
+        if (suspData.suspended) {
+          setSuspendedUntil(suspData.suspendedUntil ? new Date(suspData.suspendedUntil) : null);
+          setSuspensionMessage(suspData.message || 'You are suspended from this exam.');
+          setError(suspData.message || 'You are suspended from this exam.');
+          setLoading(false);
+          return;
+        }
+        if (suspData.violationCount > 0) {
+          setTabWarnings(suspData.violationCount);
+        }
+        lastViolationRef.current = 0; // Reset debounce on load
+
         const res = await fetch(`/api/student/quizzes/${quizId}/attempt`, {
           cache: 'no-store',
         });
@@ -226,7 +276,7 @@ export default function SecureExamPage() {
       if (!isFull && !submittingRef.current) {
         // Auto re-enter fullscreen immediately
         enterFullscreen();
-        setTabWarnings((prev) => prev + 1);
+        recordViolation();
       }
     };
     setIsFullscreen(!!document.fullscreenElement);
@@ -235,7 +285,7 @@ export default function SecureExamPage() {
     // 5. Track tab switching / window hiding
     const handleVisibilityChange = () => {
       if (document.hidden && !submittingRef.current) {
-        setTabWarnings((prev) => prev + 1);
+        recordViolation();
       }
     };
     document.addEventListener('visibilitychange', handleVisibilityChange);
@@ -243,7 +293,7 @@ export default function SecureExamPage() {
     // 6. Track window blur (Alt+Tab, clicking outside)
     const handleBlur = () => {
       if (!submittingRef.current) {
-        setTabWarnings((prev) => prev + 1);
+        recordViolation();
         enterFullscreen();
       }
     };
@@ -273,12 +323,9 @@ export default function SecureExamPage() {
     };
   }, [exam, submittedResult, enterFullscreen]);
 
-// Auto-submit if too many tab switches (3+)
-  useEffect(() => {
-    if (tabWarnings >= 3 && !submittingRef.current && exam) {
-      submitExam();
-    }
-  }, [tabWarnings, exam, submitExam]);
+// No auto-submit on tab switches. Warnings tracked up to 10, then suspension.
+  // Suspension is handled per-violation via recordViolation() -> API call.
+  // (Suspension handled via API call when tabWarnings reaches 10)
   const handleSelectOption = async (questionId: string, optionIndex: number) => {
     const updated = { ...answersRef.current, [questionId]: optionIndex };
     setAnswers(updated);
@@ -359,9 +406,40 @@ export default function SecureExamPage() {
     );
   }
 
-if (!exam) return null;
+// Suspension overlay (blocks interaction but timer keeps running)
+  if (suspendedUntil && !submittedResult) {
+    const now = new Date();
+    const remainingSuspension = Math.max(0, Math.ceil((suspendedUntil.getTime() - now.getTime()) / 1000));
+    if (remainingSuspension > 0) {
+      return (
+        <div className="min-h-screen w-full flex flex-col items-center justify-center gap-4 bg-black/95 p-6 text-center">
+          <div className="w-16 h-16 rounded-2xl bg-red-500/20 text-red-500 flex items-center justify-center">
+            <ShieldAlert className="w-8 h-8" />
+          </div>
+          <h2 className="text-xl font-bold text-white">Exam Suspended</h2>
+          <p className="text-sm text-gray-400 max-w-md">
+            {suspensionMessage || 'You have been suspended from this exam.'}
+          </p>
+          <div className="text-2xl font-bold text-red-400">
+            {Math.floor(remainingSuspension / 60)}:{(remainingSuspension % 60).toString().padStart(2, '0')}
+          </div>
+          <p className="text-xs text-gray-500">
+            Suspension time counts against your exam timer. Exam will resume automatically.
+          </p>
+        </div>
+      );
+    } else {
+      // Suspension expired, clear it
+      setSuspendedUntil(null);
+      setSuspensionMessage(null);
+      setSubmitting(false);
+      submittingRef.current = false;
+    }
+  }
 
-// Fullscreen enforcement overlay
+  if (!exam) return null;
+
+  // Fullscreen enforcement overlay
   if (!isFullscreen && !submittedResult) {
     return (
       <div className="min-h-screen w-full flex flex-col items-center justify-center gap-4 bg-black/95 p-6 text-center">
@@ -450,7 +528,7 @@ if (!exam) return null;
           {tabWarnings > 0 && (
             <div className="p-3 rounded-xl bg-amber-500/15 border border-amber-500/40 text-amber-600 dark:text-amber-400 text-xs font-semibold flex items-center gap-2">
               <AlertTriangle className="w-4 h-4 shrink-0" />
-              Proctoring Notice: Tab or window switch detected ({tabWarnings}x). Stay on the exam screen; your timer continues running on the server.
+              Proctoring Notice: Tab or window switch detected (violation #{tabWarnings}). {tabWarnings <= 2 ? `${2 - tabWarnings} warning${2 - tabWarnings !== 1 ? 's' : ''} remaining before suspension.` : 'Suspension applied.'} Stay on the exam screen; your timer continues running on the server.
             </div>
           )}
           {error && (

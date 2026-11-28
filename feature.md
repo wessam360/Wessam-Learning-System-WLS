@@ -93,6 +93,14 @@ WLS is a high-performance Learning Management System designed for class orchestr
 - FNV-1a hash + Mulberry32 PRNG + Fisher-Yates shuffle
 - Ensures distinct subsets per student
 
+### Quiz Rescheduling
+- Trainer can reschedule any quiz (change opening/closing times and duration)
+- "Reschedule" button on each quiz card in trainer dashboard
+- Reschedule modal with new opening time, closing time, and optional duration
+- **Old marks cleared**: All previous student attempts and scores are deleted on reschedule
+- Students must retake the exam with the new schedule
+- Warning shown before confirming reschedule
+
 ### Assignment Management
 - Create assignment briefs (title, description, file URL, deadline, total marks)
 - View submissions per assignment
@@ -206,6 +214,16 @@ WLS is a high-performance Learning Management System designed for class orchestr
 - Browser back button locked (history pushState)
 - Beforeunload warning (reload/close tab confirmation)
 - Right-click context menu prevented
+
+### Tab Switch Suspension System
+- First 2 tab switches: warnings only
+- 3rd tab switch: suspend for 5 minutes
+- 4th: 10 minutes, 5th: 20 minutes, etc. (doubling each time)
+- Suspension time counts against exam timer (time is deducted)
+- Suspension overlay shown during suspension (blocks interaction)
+- Exam resumes automatically after suspension expires
+- Suspension persisted in database (survives page reload)
+- No auto-submit on tab switches (warnings + suspension only)
 
 ---
 
