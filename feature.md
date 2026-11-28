@@ -390,3 +390,36 @@ WLS is a high-performance Learning Management System designed for class orchestr
 - MessageCircle (Feed) icon in navbar for all authenticated users
 - Students, trainers, and admin (master) can access /feed
 - Active state highlighting when on /feed page
+
+### Quiz Retake (Specific Students)
+- Trainer can enable retake for specific students by ID
+- Select students via checkbox modal with Select All
+- Deletes selected students' attempts and suspensions
+- Students can retake quiz with fresh attempt
+- API: POST /api/trainer/quizzes/retake (quizId, studentIds[])
+
+### Quiz Retake (Enhanced)
+- Retake modal shows student status: score, submission date, suspension info
+- Students with no attempt shown as 'No attempt yet'
+- Select All / individual selection
+- Status fetched via GET /api/trainer/quizzes/retake?quizId=xxx
+- Clears both attempts and suspensions for selected students
+
+### Retake Search
+- Search input in retake modal (filter by name, reg ID, email)
+- Student names and IDs prominently displayed
+- Select All button for bulk selection
+- 'No students found' message when search yields no results
+
+### Retake Student Display Fix
+- Flattened classStudents data (student objects extracted from nested structure)
+- Student names, IDs, emails, phone numbers now properly visible
+- Fixed roster and student directory displays that referenced cs.student.*
+- Retake modal shows student info + attempt/suspension status
+
+### Quiz Delete
+- Delete quiz and all related data (questions, attempts, suspensions)
+- Confirmation dialog before deletion
+- Cascade delete via Prisma (quiz ? questions, attempts, suspensions)
+- Trainer access verification before deletion
+- API: POST /api/trainer/quizzes/delete (quizId)

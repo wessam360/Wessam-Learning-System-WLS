@@ -23,6 +23,8 @@ import {
   Menu,
   X,
   Upload,
+  Search,
+  Trash2,
 } from 'lucide-react';
 
 interface ClassItem {
@@ -85,6 +87,12 @@ export default function TrainerDashboardPage() {
   const [showQuizModal, setShowQuizModal] = useState(false);
   // Reschedule state
   const [rescheduleQuiz, setRescheduleQuiz] = useState<any | null>(null);
+  // Retake state
+  const [retakeQuiz, setRetakeQuiz] = useState<any | null>(null);
+  const [retakeStudentIds, setRetakeStudentIds] = useState<string[]>([]);
+  const [retaking, setRetaking] = useState(false);
+  const [retakeStatus, setRetakeStatus] = useState<{ attempts: Record<string, any>; suspensions: Record<string, any> } | null>(null);
+  const [retakeSearch, setRetakeSearch] = useState('');
   const [rescheduleOpening, setRescheduleOpening] = useState('');
   const [rescheduleClosing, setRescheduleClosing] = useState('');
   const [rescheduleDuration, setRescheduleDuration] = useState('');
@@ -174,7 +182,7 @@ export default function TrainerDashboardPage() {
       if (quizzesData.quizzes) setQuizzes(quizzesData.quizzes);
       if (assignmentsData.assignments) setAssignments(assignmentsData.assignments);
       if (classData.classes && classData.classes[0]) {
-        setClassStudents(classData.classes[0].students || []);
+        setClassStudents((classData.classes[0].students || []).map((cs: any) => cs.student));
       }
     } catch {
       setError('Failed to load class content.');
@@ -468,6 +476,34 @@ const handleRescheduleQuiz = async (e: React.FormEvent) => {
       setError(err.message);
     } finally {
       setRescheduling(false);
+    }
+  };
+
+const handleRetakeQuiz = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!retakeQuiz || retakeStudentIds.length === 0) {
+      setError('Please select at least one student.');
+      return;
+    }
+    setRetaking(true);
+    setError(null);
+    try {
+      const res = await fetch('/api/trainer/quizzes/retake', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ quizId: retakeQuiz.id, studentIds: retakeStudentIds }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed to enable retake');
+      setSuccess(data.message);
+      setRetakeQuiz(null);
+      setRetakeStudentIds([]);
+      setRetakeSearch('');
+      fetchClassDetails(selectedClassId);
+    } catch (err: any) {
+      setError(err.message);
+    } finally {
+      setRetaking(false);
     }
   };
 
@@ -814,16 +850,16 @@ const handleRescheduleQuiz = async (e: React.FormEvent) => {
                       {classStudents.map((cs: any) => (
                         <tr key={cs.id} className="hover:bg-[var(--table-row-hover)] transition-colors">
                           <td className="py-3.5 px-4 font-mono font-semibold text-blue-500">
-                            {cs.student.registrationId || 'N/A'}
+                            {cs.registrationId || 'N/A'}
                           </td>
                           <td className="py-3.5 px-4 font-semibold text-[var(--foreground)]">
-                            {cs.student.name}
+                            {cs.name}
                           </td>
                           <td className="py-3.5 px-4 text-[var(--muted-text)]">
-                            {cs.student.phoneNumber || '—'}
+                            {cs.phoneNumber || '—'}
                           </td>
                           <td className="py-3.5 px-4 text-[var(--muted-text)] truncate max-w-[200px]">
-                            {cs.student.email}
+                            {cs.email}
                           </td>
                         </tr>
                       ))}
@@ -932,6 +968,52 @@ const handleRescheduleQuiz = async (e: React.FormEvent) => {
                             title="Reschedule quiz and clear all previous attempts"
                           >
                             <RefreshCw className="w-3 h-3" /> Reschedule
+                          </button>
+                          <button
+                            onClick={async () => {
+                              setRetakeQuiz(quiz);
+                              setRetakeStudentIds([]);
+                              setRetakeStatus(null);
+                              // Fetch student status for this quiz
+                              try {
+                                const res = await fetch(`/api/trainer/quizzes/retake?quizId=${quiz.id}`);
+                                const data = await res.json();
+                                if (data.success) {
+                                  setRetakeStatus({ attempts: data.attempts || {}, suspensions: data.suspensions || {} });
+                                }
+                              } catch {
+                                // ignore
+                              }
+                            }}
+                            className="wls-btn-secondary py-1 px-2.5 text-[10px] font-semibold"
+                            title="Allow specific students to retake this quiz"
+                          >
+                            <RefreshCw className="w-3 h-3" /> Retake
+                          </button>
+                          <button
+                            onClick={async () => {
+                              if (!confirm(`Delete quiz "${quiz.title}" and all related data? This cannot be undone.`)) return;
+                              try {
+                                const res = await fetch('/api/trainer/quizzes/delete', {
+                                method: 'POST',
+                                headers: { 'Content-Type': 'application/json' },
+                                body: JSON.stringify({ quizId: quiz.id }),
+                              });
+                                const data = await res.json();
+                                if (data.success) {
+                                  setSuccess(data.message);
+                                  fetchClassDetails(selectedClassId);
+                                } else {
+                                  setError(data.error || 'Failed to delete quiz.');
+                                }
+                              } catch {
+                                setError('Failed to delete quiz.');
+                              }
+                            }}
+                            className="wls-btn-secondary py-1 px-2.5 text-[10px] font-semibold text-red-500 hover:bg-red-500/10"
+                            title="Delete quiz and all related data"
+                          >
+                            <Trash2 className="w-3 h-3" /> Delete
                           </button>
                         </div>
                       </div>
@@ -1367,6 +1449,145 @@ const handleRescheduleQuiz = async (e: React.FormEvent) => {
           </div>
         )}
 
+{/* Retake Quiz Modal */}
+        {retakeQuiz && (
+          <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+            <div className="wls-card max-w-lg w-full p-6 sm:p-7 space-y-5 shadow-2xl max-h-[80vh] overflow-y-auto">
+              <div className="flex items-center justify-between pb-3.5 border-b border-[var(--card-border)]">
+                <div>
+                  <h3 className="text-base font-bold text-[var(--foreground)] flex items-center gap-2">
+                    <RefreshCw className="w-5 h-5 text-blue-500" /> Enable Retake
+                  </h3>
+                  <p className="text-xs text-[var(--muted-text)] mt-0.5">
+                    {retakeQuiz.title}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => { setRetakeQuiz(null); setRetakeStudentIds([]); setRetakeSearch(''); setError(null); }}
+                  className="text-[var(--muted-text)] hover:text-[var(--foreground)] p-1.5 rounded-lg"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              <div className="p-3.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-xs text-amber-700 dark:text-amber-300">
+                <strong>Warning:</strong> This will delete the selected students' previous attempts and suspensions, allowing them to retake the quiz.
+              </div>
+
+              <form onSubmit={handleRetakeQuiz} className="space-y-4">
+<div>
+                  <label className="text-xs font-semibold text-[var(--foreground)] mb-2 block">
+                    Select Students ({retakeStudentIds.length} selected)
+                  </label>
+                  {/* Search input */}
+                  <div className="relative mb-2">
+                    <input
+                      type="text"
+                      value={retakeSearch}
+                      onChange={(e) => setRetakeSearch(e.target.value)}
+                      placeholder="Search by name, reg ID, or email..."
+                      className="wls-input w-full text-xs py-2 pl-8"
+                    />
+                    <Search className="w-3.5 h-3.5 text-[var(--muted-text)] absolute left-2.5 top-1/2 -translate-y-1/2" />
+                  </div>
+                  <div className="max-h-60 overflow-y-auto space-y-1.5 border border-[var(--card-border)] rounded-xl p-3">
+                    {classStudents
+                      .filter((s: any) => {
+                        if (!retakeSearch.trim()) return true;
+                        const q = retakeSearch.toLowerCase();
+                        return (
+                          (s.name || '').toLowerCase().includes(q) ||
+                          (s.registrationId || '').toLowerCase().includes(q) ||
+                          (s.email || '').toLowerCase().includes(q)
+                        );
+                      })
+                      .map((s: any) => {
+                      const isSelected = retakeStudentIds.includes(s.id);
+                      return (
+                        <label
+                          key={s.id}
+                          className={`flex items-center gap-3 p-2 rounded-lg cursor-pointer transition-colors ${
+                            isSelected ? 'bg-blue-500/10' : 'hover:bg-[var(--table-row-hover)]'
+                          }`}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={isSelected}
+                            onChange={() => {
+                              setRetakeStudentIds((prev) =>
+                                isSelected ? prev.filter((id) => id !== s.id) : [...prev, s.id]
+                              );
+                            }}
+                            className="w-4 h-4 rounded border-[var(--card-border)] text-blue-600 focus:ring-blue-500"
+                          />
+                          <div className="flex-1 min-w-0">
+                            <p className="text-xs font-semibold text-[var(--foreground)] truncate">{s.name}</p>
+                            <p className="text-[10px] text-[var(--muted-text)]">{s.registrationId || s.email}</p>
+                            {/* Show attempt/suspension status */}
+                            {retakeStatus?.attempts[s.id] && (
+                              <p className="text-[10px] text-blue-500 mt-0.5">
+                                Score: {retakeStatus.attempts[s.id].score} | Submitted: {retakeStatus.attempts[s.id].submittedAt ? new Date(retakeStatus.attempts[s.id].submittedAt).toLocaleDateString() : 'In progress'}
+                              </p>
+                            )}
+                            {retakeStatus?.suspensions[s.id] && (
+                              <p className="text-[10px] text-red-500 mt-0.5">
+                                Suspended: {retakeStatus.suspensions[s.id].suspensionLevel}x | Violations: {retakeStatus.suspensions[s.id].violationCount}
+                                {retakeStatus.suspensions[s.id].suspendedUntil && ` | Until: ${new Date(retakeStatus.suspensions[s.id].suspendedUntil).toLocaleString()}`}
+                              </p>
+                            )}
+                            {!retakeStatus?.attempts[s.id] && !retakeStatus?.suspensions[s.id] && retakeStatus && (
+                              <p className="text-[10px] text-emerald-500 mt-0.5">No attempt yet</p>
+                            )}
+                          </div>
+                        </label>
+                      );
+                    })}
+                    {classStudents.filter((s: any) => {
+                      if (!retakeSearch.trim()) return true;
+                      const q = retakeSearch.toLowerCase();
+                      return (
+                        (s.name || '').toLowerCase().includes(q) ||
+                        (s.registrationId || '').toLowerCase().includes(q) ||
+                        (s.email || '').toLowerCase().includes(q)
+                      );
+                    }).length === 0 && (
+                      <p className="text-xs text-[var(--muted-text)] text-center py-4">No students found.</p>
+                    )}
+                  </div>
+                </div>
+
+                <div className="flex justify-between items-center pt-2">
+                  <button
+                    type="button"
+                    onClick={() => setRetakeStudentIds(classStudents.map((s: any) => s.id))}
+                    className="text-xs text-blue-500 hover:text-blue-700 font-semibold"
+                  >
+                    Select All
+                  </button>
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+onClick={() => { setRetakeQuiz(null); setRetakeStudentIds([]); setRetakeSearch(''); setError(null); }}
+                      className="wls-btn-secondary py-2 px-4 text-xs font-semibold"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={retaking || retakeStudentIds.length === 0}
+                      className="wls-btn-primary py-2 px-4 text-xs font-semibold shadow-md"
+                    >
+                      {retaking ? <Loader2 className="w-4 h-4 animate-spin" /> : <RefreshCw className="w-4 h-4" />}
+                      {retaking ? 'Enabling...' : `Enable Retake (${retakeStudentIds.length})`}
+                    </button>
+                  </div>
+                </div>
+              </form>
+            </div>
+          </div>
+        )}
+
         {/* TAB 3: ASSIGNMENTS */}
         {activeTab === 'ASSIGNMENTS' && (
           <div className="space-y-6 sm:space-y-8">
@@ -1721,11 +1942,11 @@ const handleRescheduleQuiz = async (e: React.FormEvent) => {
                       <tbody className="divide-y divide-[var(--card-border)]">
                         {classStudents.map((cs: any) => (
                           <tr key={cs.id} className="hover:bg-[var(--table-row-hover)] transition-colors">
-                            <td className="py-3.5 px-4 font-semibold text-[var(--foreground)]">{cs.student.name}</td>
+                            <td className="py-3.5 px-4 font-semibold text-[var(--foreground)]">{cs.name}</td>
                             <td className="py-3.5 px-4 font-mono text-blue-500 font-semibold">
-                              {cs.student.registrationId || 'N/A'}
+                              {cs.registrationId || 'N/A'}
                             </td>
-                            <td className="py-3.5 px-4 text-[var(--muted-text)]">{cs.student.phoneNumber || '—'}</td>
+                            <td className="py-3.5 px-4 text-[var(--muted-text)]">{cs.phoneNumber || '—'}</td>
                             <td className="py-3.5 px-4 text-right">
                               <span className="text-[10px] font-bold text-emerald-500 px-2.5 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/50">
                                 Enrolled
