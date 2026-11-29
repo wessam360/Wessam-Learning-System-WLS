@@ -178,7 +178,7 @@ export function Navbar() {
           {user ? (
             <div className="flex items-center gap-3">
               <div className="flex flex-col items-end text-xs">
-                <span className="font-semibold text-var(--foreground)">{user.name}</span>
+                <span className="font-semibold text-[var(--foreground)]">{user.name}</span>
                 <span className=" font-bold px-1.5 py-0.5 rounded not-dark:text-black dark:text-white   text-[10px]">
                   {user.role} {user.registrationId ? `(${user.registrationId})` : ''}
                 </span>

@@ -15,9 +15,10 @@ interface Student {
 interface StudentDirectoryProps {
   apiBase: string;
   classes: { id: string; name: string }[];
+  onChanged?: () => void;
 }
 
-export default function StudentDirectory({ apiBase, classes }: StudentDirectoryProps) {
+export default function StudentDirectory({ apiBase, classes, onChanged }: StudentDirectoryProps) {
   const [students, setStudents] = useState<Student[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
@@ -69,6 +70,7 @@ export default function StudentDirectory({ apiBase, classes }: StudentDirectoryP
     setSaving(true);
     setError(null);
     try {
+      const newClassId = editForm.classId;
       const res = await fetch(`${apiBase}/students`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
@@ -78,7 +80,13 @@ export default function StudentDirectory({ apiBase, classes }: StudentDirectoryP
       if (!res.ok) throw new Error(data.error || 'Failed to update');
       setSuccess('Student updated successfully.');
       setEditingStudent(null);
-      fetchStudents();
+      // Refresh roster view for the (possibly new) class
+      if (newClassId !== selectedClassId) {
+        setSelectedClassId(newClassId || '');
+      } else {
+        fetchStudents();
+      }
+      if (onChanged) onChanged();
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Failed to update student');
     } finally {
@@ -97,6 +105,7 @@ export default function StudentDirectory({ apiBase, classes }: StudentDirectoryP
       setSuccess(`Removed ${deletingStudent.name} successfully.`);
       setDeletingStudent(null);
       fetchStudents();
+      if (onChanged) onChanged();
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Failed to remove student');
     } finally {
@@ -120,6 +129,7 @@ export default function StudentDirectory({ apiBase, classes }: StudentDirectoryP
       setShowAddModal(false);
       setAddForm({ name: '', email: '', registrationId: '', phoneNumber: '', password: '', classId: '' });
       fetchStudents();
+      if (onChanged) onChanged();
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Failed to add student');
     } finally {
@@ -145,7 +155,7 @@ export default function StudentDirectory({ apiBase, classes }: StudentDirectoryP
       <div className="flex flex-col sm:flex-row gap-3">
         <div className="relative flex-1">
           <Search className="w-4 h-4 text-[var(--muted-text)] absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" />
-          <input type="text" placeholder="Search by name, email, reg ID, or phone..." value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} className="wls-input w-full pl-12 text-sm" />
+          <input type="text" placeholder="Search by name, email, reg ID, or phone..." value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} className="wls-input w-full text-sm" style={{ paddingLeft: '3rem' }} />
         </div>
         {classes.length > 0 && (
           <select value={selectedClassId} onChange={(e) => setSelectedClassId(e.target.value)} className="wls-input text-sm">

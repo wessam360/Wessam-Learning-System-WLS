@@ -1265,7 +1265,7 @@ export default function AdminDashboardPage() {
           </div>
         )}
         {activeTab === 'STUDENT_DIRECTORY' && (
-          <StudentDirectory apiBase="/api/admin" classes={classes} />
+          <StudentDirectory apiBase="/api/admin" classes={classes} onChanged={() => fetchData()} />
         )}
       </main>
     </div>

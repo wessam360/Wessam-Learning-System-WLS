@@ -4,20 +4,26 @@ import { getSession, hasRoleAccess } from '@/lib/auth';
 
 export const dynamic = 'force-dynamic';
 
-export async function GET() {
+export async function GET(req: Request) {
   try {
     const session = await getSession();
     if (!session || !hasRoleAccess(session.role, 'TRAINER')) {
       return NextResponse.json({ error: 'Unauthorized.' }, { status: 401 });
     }
 
-    let whereClause = {};
+    const { searchParams } = new URL(req.url);
+    const classId = searchParams.get('classId');
+
+    let whereClause: any = {};
     if (session.role === 'TRAINER') {
       whereClause = {
         trainers: {
           some: { trainerId: session.id },
         },
       };
+    }
+    if (classId) {
+      whereClause = { ...whereClause, id: classId };
     }
 
     const classes = await prisma.class.findMany({

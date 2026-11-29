@@ -195,8 +195,9 @@ export default function TrainerDashboardPage() {
 
       if (quizzesData.quizzes) setQuizzes(quizzesData.quizzes);
       if (assignmentsData.assignments) setAssignments(assignmentsData.assignments);
-      if (classData.classes && classData.classes[0]) {
-        setClassStudents((classData.classes[0].students || []).map((cs: any) => cs.student));
+      if (classData.classes && classData.classes.length > 0) {
+        const found = classData.classes.find((c: any) => c.id === classId) || classData.classes[0];
+        setClassStudents((found?.students || []).map((cs: any) => cs.student));
       }
     } catch {
       setError('Failed to load class content.');
@@ -2374,6 +2375,7 @@ onClick={() => { setRetakeQuiz(null); setRetakeStudentIds([]); setRetakeSearch('
           <StudentDirectory
             apiBase="/api/trainer"
             classes={classes}
+            onChanged={() => { if (selectedClassId) fetchClassDetails(selectedClassId); }}
           />
         )}
       </main>
