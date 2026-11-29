@@ -31,6 +31,7 @@ interface ExamPayload {
   durationMinutes: number | null;
   expiresAt: string;
   remainingSeconds: number;
+  serverTime?: string;
   savedAnswers: Record<string, string>;
   questions: ExamQuestion[];
 }
@@ -57,6 +58,7 @@ export default function SecureExamPage() {
   const answersRef = useRef<Record<string, string>>({});
   const submittingRef = useRef(false);
   const lastViolationRef = useRef(0);
+  const serverOffsetRef = useRef(0);
 
   useEffect(() => {
     answersRef.current = answers;
@@ -225,7 +227,10 @@ export default function SecureExamPage() {
         if (data.success && data.quiz) {
           const payload: ExamPayload = data.quiz;
           // Use server-provided remainingSeconds to avoid client clock skew
-          setRemainingSeconds(payload.remainingSeconds ?? Math.max(0, Math.floor((new Date(payload.expiresAt).getTime() - Date.now()) / 1000)));
+          setRemainingSeconds(payload.remainingSeconds ?? 0);
+          if (payload.serverTime) {
+            serverOffsetRef.current = new Date(payload.serverTime).getTime() - Date.now();
+          }
           enterFullscreen();
         }
 
@@ -440,7 +445,7 @@ export default function SecureExamPage() {
 
 // Suspension overlay (blocks interaction but timer keeps running)
   if (suspendedUntil && !submittedResult) {
-    const now = new Date();
+    const now = new Date(Date.now() + serverOffsetRef.current);
     const remainingSuspension = Math.max(0, Math.ceil((suspendedUntil.getTime() - now.getTime()) / 1000));
     if (remainingSuspension > 0) {
       return (

@@ -61,13 +61,13 @@ export async function PATCH(req: Request) {
     }
 
     const body = await req.json();
-    const { quizId, openingTime, closingTime, durationMinutes, suspensionEnabled, suspensionMinutes, allowLateSubmission, lateSubmissionMinutes } = body;
+    const { quizId, openingTime, closingTime, durationMinutes, suspensionEnabled, suspensionMinutes, allowLateSubmission, lateSubmissionMinutes, isActive, questions, questionsPerStudent, totalMarks } = body;
 
     if (!quizId) {
       return NextResponse.json({ error: 'quizId is required.' }, { status: 400 });
     }
 
-    const quiz = await prisma.quiz.findUnique({ where: { id: quizId } });
+    const quiz = await prisma.quiz.findUnique({ where: { id: quizId }, include: { questions: true, attempts: { where: { submittedAt: null } } } });
     if (!quiz) {
       return NextResponse.json({ error: 'Quiz not found.' }, { status: 404 });
     }
@@ -136,19 +136,95 @@ export async function PATCH(req: Request) {
       updateData.lateSubmissionMinutes = parsed;
     }
 
-    // Reschedule: update quiz + delete all old attempts (marks removed)
-    const [updatedQuiz] = await prisma.$transaction([
-      prisma.quiz.update({
-        where: { id: quizId },
-        data: updateData,
-        include: { questions: true, _count: { select: { questions: true, attempts: true } } },
-      }),
-      prisma.quizAttempt.deleteMany({ where: { quizId } }),
-    ]);
+    // Manual activate/deactivate toggle
+    if (isActive !== undefined) {
+      updateData.isActive = Boolean(isActive);
+    }
+
+    // Change questions: replace all questions, recalc totalMarks, clear attempts
+    if (Array.isArray(questions) && questions.length > 0) {
+      const formattedQuestions = questions.map((q: any) => {
+        const optionsArray = Array.isArray(q.options) ? q.options : ['Option A', 'Option B', 'Option C', 'Option D'];
+        const correctIdx = typeof q.correctOption === 'number' ? q.correctOption : 0;
+        return {
+          questionText: q.questionText || 'Question text',
+          options: JSON.stringify(optionsArray),
+          correctOption: correctIdx,
+          marks: Number(q.marks) || 1,
+        };
+      });
+
+      const parsedPerStudent =
+        questionsPerStudent !== undefined && questionsPerStudent !== null && questionsPerStudent !== ''
+          ? Number(questionsPerStudent)
+          : null;
+
+      const poolMarks = formattedQuestions.reduce((sum: number, q: any) => sum + q.marks, 0);
+      const calculatedTotalMarks = totalMarks
+        ? Number(totalMarks)
+        : parsedPerStudent && parsedPerStudent < formattedQuestions.length
+        ? Math.round((poolMarks / formattedQuestions.length) * parsedPerStudent * 100) / 100
+        : poolMarks;
+
+      updateData.totalMarks = calculatedTotalMarks;
+      if (questionsPerStudent !== undefined) {
+        updateData.questionsPerStudent =
+          parsedPerStudent !== null && parsedPerStudent < formattedQuestions.length ? parsedPerStudent : null;
+      }
+
+      // Replace questions
+      await prisma.question.deleteMany({ where: { quizId } });
+      await prisma.question.createMany({
+        data: formattedQuestions.map((q: any) => ({ ...q, quizId })),
+      });
+
+      // Clear attempts since questions changed
+      await prisma.quizAttempt.deleteMany({ where: { quizId } });
+    }
+
+    const timesChanged = Boolean(updateData.openingTime || updateData.closingTime);
+
+    // When deactivating, auto-submit all in-progress attempts
+    if (isActive === false && quiz.attempts && quiz.attempts.length > 0) {
+      const now = new Date();
+      for (const attempt of quiz.attempts) {
+        if (attempt.submittedAt) continue;
+        // grade
+        let score = 0;
+        const savedAnswers = (() => { try { return JSON.parse(attempt.answers || '{}'); } catch { return {}; } })();
+        for (const q of quiz.questions) {
+          let opts: string[] = [];
+          try { opts = JSON.parse(q.options); } catch { opts = ['A','B','C','D']; }
+          const correctText = opts[q.correctOption];
+          if (savedAnswers[q.id] === correctText) score += q.marks;
+        }
+        await prisma.quizAttempt.update({
+          where: { id: attempt.id },
+          data: { answers: JSON.stringify(savedAnswers), score, submittedAt: now },
+        });
+      }
+    }
+
+    const updatedQuiz = await prisma.quiz.update({
+      where: { id: quizId },
+      data: updateData,
+      include: { questions: true, _count: { select: { questions: true, attempts: true } } },
+    });
+
+    // Reschedule: delete all old attempts only when times changed
+    if (timesChanged) {
+      await prisma.quizAttempt.deleteMany({ where: { quizId } });
+    }
 
     return NextResponse.json({
       success: true,
-      message: 'Quiz rescheduled. All previous student attempts and marks have been cleared.',
+      message: timesChanged
+        ? 'Quiz rescheduled. All previous student attempts and marks have been cleared.'
+        : isActive === false
+        ? 'Quiz deactivated. All in-progress attempts have been submitted.'
+        : isActive === true
+        ? 'Quiz activated.'
+        : 'Quiz updated successfully.',
       quiz: updatedQuiz,
     });
   } catch (error) {

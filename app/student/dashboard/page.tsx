@@ -612,7 +612,7 @@ const [studentProfile, setStudentProfile] = useState<any | null>(null);
                   <div key={quiz.id} className="wls-card p-5 flex flex-col justify-between space-y-4">
                     <div className="space-y-2">
                       <div className="flex items-start justify-between gap-2">
-                        <h4 className="text-sm font-bold text-[var(--foreground)] leading-snug">{quiz.title}</h4>
+                        <h4 className="text-sm font-bold text-[var(--foreground)] leading-snug min-w-0 break-words">{quiz.title}</h4>
                         <span
                           className={`text-[10px] font-bold px-2 py-0.5 rounded-full shrink-0 ${
                             quiz.status === 'ACTIVE'
@@ -638,7 +638,7 @@ const [studentProfile, setStudentProfile] = useState<any | null>(null);
                       </div>
                     </div>
 
-                    <div className="pt-3 border-t border-[var(--card-border)] flex items-center justify-between">
+                    <div className="pt-3 border-t border-[var(--card-border)] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
                       <span className="text-xs font-bold text-blue-500">
                         {quiz.questionCount} MCQs • {quiz.totalMarks} Marks
                       </span>

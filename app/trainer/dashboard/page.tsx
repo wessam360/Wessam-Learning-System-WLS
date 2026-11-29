@@ -108,6 +108,13 @@ export default function TrainerDashboardPage() {
   const [closingTime, setClosingTime] = useState('');
   const [quizTextPrompt, setQuizTextPrompt] = useState('');
   const [parsedQuestions, setParsedQuestions] = useState<ParsedQuestion[]>([]);
+  const [changeQQuiz, setChangeQQuiz] = useState<any>(null);
+  const [changeQText, setChangeQText] = useState('');
+  const [changeQParsed, setChangeQParsed] = useState<any[]>([]);
+  const [changeQError, setChangeQError] = useState<string | null>(null);
+  const [changeQFileName, setChangeQFileName] = useState('');
+  const [changingQ, setChangingQ] = useState(false);
+  const [viewSubmissionsQuiz, setViewSubmissionsQuiz] = useState<any>(null);
   const [creatingQuiz, setCreatingQuiz] = useState(false);
   const [marksPerQuestion, setMarksPerQuestion] = useState(1);
   const [questionsToDraw, setQuestionsToDraw] = useState<string>(''); // empty = all; number = random subset per student
@@ -423,8 +430,8 @@ export default function TrainerDashboardPage() {
         body: JSON.stringify({
           classId: selectedClassId,
           title: quizTitle.trim(),
-          openingTime,
-          closingTime,
+          openingTime: new Date(openingTime).toISOString(),
+          closingTime: new Date(closingTime).toISOString(),
           totalMarks: totalQuizMarks,
           questionsPerStudent: effectiveDraw,
           durationMinutes: parsedDur,
@@ -482,8 +489,8 @@ const handleRescheduleQuiz = async (e: React.FormEvent) => {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           quizId: rescheduleQuiz.id,
-          openingTime: rescheduleOpening,
-          closingTime: rescheduleClosing,
+          openingTime: new Date(rescheduleOpening).toISOString(),
+          closingTime: new Date(rescheduleClosing).toISOString(),
           durationMinutes: rescheduleDuration.trim() || null,
           suspensionEnabled: rescheduleSuspensionEnabled,
           suspensionMinutes: rescheduleSuspensionMinutes.trim() ? Number(rescheduleSuspensionMinutes) : 5,
@@ -999,14 +1006,14 @@ const handleRetakeAssignment = async (e: React.FormEvent) => {
                   const now = new Date();
                   const open = new Date(quiz.openingTime);
                   const close = new Date(quiz.closingTime);
-                  const isOpen = now >= open && now <= close;
-                  const isUpcoming = now < open;
+                  const isOpen = quiz.isActive !== false && now >= open && now <= close;
+                  const isUpcoming = quiz.isActive !== false && now < open;
 
                   return (
                     <div key={quiz.id} className="wls-card p-6 flex flex-col justify-between space-y-4">
                       <div className="space-y-2.5">
                         <div className="flex items-start justify-between gap-3">
-                          <h4 className="text-sm font-bold text-[var(--foreground)] leading-snug">
+                          <h4 className="text-sm font-bold text-[var(--foreground)] leading-snug min-w-0 break-words">
                             {quiz.title}
                           </h4>
                           <span
@@ -1018,7 +1025,7 @@ const handleRetakeAssignment = async (e: React.FormEvent) => {
                                 : 'bg-[var(--table-header)] text-[var(--muted-text)] border border-[var(--card-border)]'
                             }`}
                           >
-                            {isOpen ? 'Active Exam' : isUpcoming ? 'Upcoming' : 'Closed'}
+                            {quiz.isActive === false ? 'Deactivated' : isOpen ? 'Active Exam' : isUpcoming ? 'Upcoming' : 'Closed'}
                           </span>
                         </div>
 
@@ -1052,22 +1059,66 @@ const handleRetakeAssignment = async (e: React.FormEvent) => {
                         </div>
                       </div>
 
-                      <div className="pt-3.5 border-t border-[var(--card-border)] flex items-center justify-between text-xs font-semibold">
+                      <div className="pt-3.5 border-t border-[var(--card-border)] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 text-xs font-semibold">
                         <span className="text-blue-500">
                           {quiz.questionsPerStudent && quiz.questionsPerStudent < (quiz.questions?.length || 0)
                             ? `${quiz.questionsPerStudent} / ${quiz.questions?.length} Questions (Random Draw)`
                             : `${quiz.questions?.length || 0} Questions`}{' '}
                           ({quiz.totalMarks} Marks)
                         </span>
-                        <div className="flex items-center gap-2">
-                          <span className="text-[var(--muted-text)]">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <button
+                            onClick={() => setViewSubmissionsQuiz(quiz)}
+                            className="text-[var(--muted-text)] hover:text-blue-500 underline-offset-2 hover:underline"
+                            title="View submitted students"
+                          >
                             {quiz._count?.attempts || 0} Submissions
-                          </span>
+                          </button>
+                          <button
+                            onClick={async () => {
+                              const newActive = quiz.isActive === false;
+                              try {
+                                const res = await fetch('/api/trainer/quizzes', {
+                                  method: 'PATCH',
+                                  headers: { 'Content-Type': 'application/json' },
+                                  body: JSON.stringify({ quizId: quiz.id, isActive: newActive }),
+                                });
+                                const data = await res.json();
+                                if (data.success) {
+                                  setSuccess(data.message);
+                                  fetchClassDetails(selectedClassId);
+                                } else {
+                                  setError(data.error || 'Failed to toggle quiz.');
+                                }
+                              } catch {
+                                setError('Failed to toggle quiz.');
+                              }
+                            }}
+                            className={'wls-btn-secondary py-1 px-2.5 text-[10px] font-semibold ' + (quiz.isActive === false ? 'text-emerald-600' : 'text-amber-600')}
+                            title={quiz.isActive === false ? 'Activate quiz (start now)' : 'Deactivate quiz (stop now)'}
+                          >
+                            {quiz.isActive === false ? 'Activate' : 'Deactivate'}
+                          </button>
+                          <button
+                            onClick={() => {
+                              setChangeQQuiz(quiz);
+                              setChangeQText('');
+                              setChangeQParsed([]);
+                              setChangeQError(null);
+                              setChangeQFileName('');
+                            }}
+                            className="wls-btn-secondary py-1 px-2.5 text-[10px] font-semibold"
+                            title="Replace quiz questions using text or Excel/CSV"
+                          >
+                            Change Qs
+                          </button>
                           <button
                             onClick={() => {
                               setRescheduleQuiz(quiz);
-                              setRescheduleOpening(new Date(quiz.openingTime).toISOString().slice(0, 16));
-                              setRescheduleClosing(new Date(quiz.closingTime).toISOString().slice(0, 16));
+                              const _o = new Date(quiz.openingTime); const _c = new Date(quiz.closingTime);
+                              const _pad = (n: number) => String(n).padStart(2, '0');
+                              setRescheduleOpening(_o.getFullYear() + '-' + _pad(_o.getMonth()+1) + '-' + _pad(_o.getDate()) + 'T' + _pad(_o.getHours()) + ':' + _pad(_o.getMinutes()));
+                              setRescheduleClosing(_c.getFullYear() + '-' + _pad(_c.getMonth()+1) + '-' + _pad(_c.getDate()) + 'T' + _pad(_c.getHours()) + ':' + _pad(_c.getMinutes()));
                               setRescheduleDuration(quiz.durationMinutes ? String(quiz.durationMinutes) : '');
                               setRescheduleSuspensionEnabled(quiz.suspensionEnabled !== false);
                               setRescheduleSuspensionMinutes(String(quiz.suspensionMinutes ?? 5));
@@ -1670,6 +1721,140 @@ const handleRetakeAssignment = async (e: React.FormEvent) => {
             </div>
           </div>
         )}
+
+        {/* Change Questions Modal */}
+        {changeQQuiz && (
+          <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+            <div className="wls-card max-w-2xl w-full p-6 sm:p-7 space-y-5 shadow-2xl max-h-[90vh] overflow-y-auto">
+              <div className="flex items-center justify-between pb-3.5 border-b border-[var(--card-border)]">
+                <div>
+                  <h3 className="text-base font-bold text-[var(--foreground)] flex items-center gap-2">
+                    Change Questions
+                  </h3>
+                  <p className="text-xs text-[var(--muted-text)] mt-0.5">{changeQQuiz.title}</p>
+                </div>
+                <button onClick={() => { setChangeQQuiz(null); setChangeQError(null); }} className="p-1.5 rounded-lg hover:bg-[var(--card-border)] text-[var(--muted-text)]">X</button>
+              </div>
+
+              <div className="space-y-3">
+                <label className="text-xs font-semibold text-[var(--foreground)]">Paste questions (text format) or upload Excel/CSV</label>
+                <textarea
+                  value={changeQText}
+                  onChange={(e) => { setChangeQText(e.target.value); const p = parseRawTextToQuestions(e.target.value); setChangeQParsed(p); setChangeQError(p.length === 0 && e.target.value.trim().length > 20 ? 'No questions detected.' : null); }}
+                  className="wls-input w-full text-xs font-mono"
+                  rows={6}
+                  placeholder="1. Question text&#10;A. Option A&#10;B. Option B&#10;Answer: A"
+                />
+                <div className="flex items-center gap-3">
+                  <label className="wls-btn-secondary py-2 px-3 text-xs font-semibold cursor-pointer">
+                    Upload Excel/CSV
+                    <input type="file" accept=".xlsx,.xls,.csv" className="hidden" onChange={async (e) => {
+                      const file = e.target.files?.[0]; if (!file) return;
+                      setChangeQFileName(file.name);
+                      setChangingQ(true); setChangeQError(null);
+                      try {
+                        const fd = new FormData(); fd.append('file', file);
+                        const r = await fetch('/api/trainer/quizzes/parse-excel', { method: 'POST', body: fd });
+                        const d = await r.json();
+                        if (!r.ok) throw new Error(d.error || 'Parse failed');
+                        setChangeQParsed(d.questions || []);
+                      } catch (err: any) { setChangeQError(err.message || 'Parse failed'); }
+                      finally { setChangingQ(false); }
+                    }} />
+                  </label>
+                  {changeQFileName && <span className="text-[11px] text-[var(--muted-text)]">{changeQFileName}</span>}
+                  {changingQ && <Loader2 className="w-4 h-4 animate-spin text-blue-500" />}
+                </div>
+                {changeQError && <p className="text-xs text-red-500">{changeQError}</p>}
+                {changeQParsed.length > 0 && (
+                  <p className="text-xs text-emerald-600 font-semibold">{changeQParsed.length} questions parsed.</p>
+                )}
+              </div>
+
+              <div className="pt-2 flex justify-end gap-2">
+                <button type="button" onClick={() => { setChangeQQuiz(null); setChangeQError(null); }} className="wls-btn-secondary py-2 px-4 text-xs font-semibold">Cancel</button>
+                <button
+                  type="button"
+                  disabled={changingQ || changeQParsed.length === 0}
+                  onClick={async () => {
+                    if (changeQParsed.length === 0) return;
+                    setChangingQ(true); setChangeQError(null);
+                    try {
+                      const res = await fetch('/api/trainer/quizzes', {
+                        method: 'PATCH',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ quizId: changeQQuiz.id, questions: changeQParsed }),
+                      });
+                      const data = await res.json();
+                      if (!data.success) throw new Error(data.error || 'Failed to update questions');
+                      setSuccess(data.message || 'Questions updated.');
+                      setChangeQQuiz(null);
+                      fetchClassDetails(selectedClassId);
+                    } catch (err: any) { setChangeQError(err.message || 'Failed to update questions.'); }
+                    finally { setChangingQ(false); }
+                  }}
+                  className="wls-btn-primary py-2 px-4 text-xs font-semibold shadow-md"
+                >
+                  {changingQ ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
+                  {changingQ ? 'Updating...' : 'Update Questions'}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Submissions Modal */}
+        {viewSubmissionsQuiz && (
+          <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+            <div className="wls-card max-w-2xl w-full p-6 sm:p-7 space-y-5 shadow-2xl max-h-[90vh] overflow-y-auto">
+              <div className="flex items-center justify-between pb-3.5 border-b border-[var(--card-border)]">
+                <div>
+                  <h3 className="text-base font-bold text-[var(--foreground)] flex items-center gap-2">
+                    Submissions
+                  </h3>
+                  <p className="text-xs text-[var(--muted-text)] mt-0.5">{viewSubmissionsQuiz.title}</p>
+                </div>
+                <button onClick={() => setViewSubmissionsQuiz(null)} className="p-1.5 rounded-lg hover:bg-[var(--card-border)] text-[var(--muted-text)]">X</button>
+              </div>
+
+              {(viewSubmissionsQuiz.attempts || []).length === 0 ? (
+                <p className="text-sm text-[var(--muted-text)] text-center py-6">No submissions yet.</p>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-xs">
+                    <thead>
+                      <tr className="border-b border-[var(--card-border)] text-[var(--muted-text)]">
+                        <th className="text-left py-2 px-3 font-semibold">Name</th>
+                        <th className="text-left py-2 px-3 font-semibold">ID</th>
+                        <th className="text-right py-2 px-3 font-semibold">Marks</th>
+                        <th className="text-right py-2 px-3 font-semibold">%</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {(viewSubmissionsQuiz.attempts || []).map((a: any) => {
+                        const pct = viewSubmissionsQuiz.totalMarks ? Math.round((a.score / viewSubmissionsQuiz.totalMarks) * 100) : 0;
+                        return (
+                          <tr key={a.id} className="border-b border-[var(--card-border)]">
+                            <td className="py-2 px-3 font-medium text-[var(--foreground)]">{a.student?.name || '-'}</td>
+                            <td className="py-2 px-3 text-[var(--muted-text)]">{a.student?.registrationId || a.student?.id}</td>
+                            <td className="py-2 px-3 text-right font-bold text-blue-500">{a.score} / {viewSubmissionsQuiz.totalMarks}</td>
+                            <td className="py-2 px-3 text-right text-[var(--muted-text)]">{pct}%</td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+
+              <div className="pt-2 flex justify-end">
+                <button type="button" onClick={() => setViewSubmissionsQuiz(null)} className="wls-btn-secondary py-2 px-4 text-xs font-semibold">Close</button>
+              </div>
+            </div>
+          </div>
+        )}
+
+
 
 {/* Retake Quiz Modal */}
         {retakeQuiz && (

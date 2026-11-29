@@ -82,6 +82,7 @@ model Quiz {
   suspensionMinutes   Int       @default(5)      // Base suspension duration in minutes (doubles each time)
   allowLateSubmission Boolean   @default(false) // Allow submission after closing time
   lateSubmissionMinutes Int     @default(0)     // Grace minutes allowed for late submission
+  isActive            Boolean   @default(true)  // Manual activate/deactivate toggle
   createdAt           DateTime  @default(now())
   updatedAt           DateTime  @updatedAt
 

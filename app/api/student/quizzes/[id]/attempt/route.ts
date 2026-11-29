@@ -98,6 +98,10 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
       return NextResponse.json({ error: 'Quiz not found.' }, { status: 404 });
     }
 
+    if (quiz.isActive === false) {
+      return NextResponse.json({ error: 'This quiz has been deactivated by the trainer.' }, { status: 403 });
+    }
+
     if (quiz.class.students.length === 0) {
       return NextResponse.json({ error: 'You are not enrolled in this class.' }, { status: 403 });
     }
@@ -190,6 +194,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
         startedAt: attempt.startedAt,
         expiresAt: expiresAt.toISOString(),
         remainingSeconds,
+        serverTime: now.toISOString(),
         savedAnswers,
         questions: sanitizedQuestions,
       },
@@ -284,6 +289,10 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
 
     if (!quiz) {
       return NextResponse.json({ error: 'Quiz not found.' }, { status: 404 });
+    }
+
+    if (quiz.isActive === false) {
+      return NextResponse.json({ error: 'This quiz has been deactivated by the trainer.' }, { status: 403 });
     }
 
     const existingAttempt = quiz.attempts[0] || null;

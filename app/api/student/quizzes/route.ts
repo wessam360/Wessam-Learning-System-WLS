@@ -42,7 +42,9 @@ export async function GET() {
       const isInProgress = !!attempt && attempt.submittedAt === null;
 
       let status: 'UPCOMING' | 'ACTIVE' | 'CLOSED' = 'UPCOMING';
-      if (now >= openDate && now <= closeDate) {
+      if (!q.isActive) {
+        status = 'CLOSED';
+      } else if (now >= openDate && now <= closeDate) {
         status = 'ACTIVE';
       } else if (now > closeDate) {
         status = 'CLOSED';
