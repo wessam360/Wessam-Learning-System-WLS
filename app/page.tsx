@@ -14,6 +14,8 @@ import {
   Zap,
   Lock,
   GraduationCap,
+  UserPlus,
+  LogIn,
 } from 'lucide-react';
 
 const features = [
@@ -97,10 +99,16 @@ export default function HomePage() {
 
           <div className="mt-10 flex flex-wrap items-center justify-center gap-4">
             <Link
-              href="/login"
+              href="/register"
               className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-blue-600 text-white font-semibold text-sm shadow-lg shadow-blue-500/30 hover:bg-blue-700 hover:shadow-xl hover:shadow-blue-500/40 transition-all duration-300 hover:-translate-y-0.5"
             >
-              Get Started <ArrowRight className="w-4 h-4" />
+              <UserPlus className="w-4 h-4" /> Get Started <ArrowRight className="w-4 h-4" />
+            </Link>
+            <Link
+              href="/login"
+              className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-[var(--card-bg)] border border-[var(--card-border)] text-[var(--foreground)] font-semibold text-sm hover:border-blue-500/50 hover:shadow-lg transition-all duration-300 hover:-translate-y-0.5"
+            >
+              <LogIn className="w-4 h-4" /> Sign In
             </Link>
             <Link
               href="/feed"
@@ -173,12 +181,20 @@ export default function HomePage() {
         <div className="space-y-4">
           <h2 className="text-2xl sm:text-3xl font-bold text-[var(--foreground)]">Ready to get started?</h2>
           <p className="text-sm text-[var(--muted-text)]">Join Wessam Learning System and transform your academic workflow.</p>
-          <Link
-            href="/login"
-            className="inline-flex items-center gap-2 px-8 py-3.5 rounded-xl bg-gradient-to-r from-blue-600 to-purple-600 text-white font-bold text-sm shadow-xl shadow-blue-500/30 hover:shadow-2xl hover:shadow-blue-500/40 transition-all duration-300 hover:-translate-y-0.5"
-          >
-            Login Now <ArrowRight className="w-4 h-4" />
-          </Link>
+          <div className="flex flex-wrap items-center justify-center gap-4">
+            <Link
+              href="/register"
+              className="inline-flex items-center gap-2 px-8 py-3.5 rounded-xl bg-gradient-to-r from-blue-600 to-purple-600 text-white font-bold text-sm shadow-xl shadow-blue-500/30 hover:shadow-2xl hover:shadow-blue-500/40 transition-all duration-300 hover:-translate-y-0.5"
+            >
+              <UserPlus className="w-4 h-4" /> Create Account <ArrowRight className="w-4 h-4" />
+            </Link>
+            <Link
+              href="/login"
+              className="inline-flex items-center gap-2 px-8 py-3.5 rounded-xl bg-[var(--card-bg)] border border-[var(--card-border)] text-[var(--foreground)] font-bold text-sm hover:border-blue-500/50 hover:shadow-xl transition-all duration-300 hover:-translate-y-0.5"
+            >
+              <LogIn className="w-4 h-4" /> Sign In
+            </Link>
+          </div>
         </div>
       </section>
     </div>

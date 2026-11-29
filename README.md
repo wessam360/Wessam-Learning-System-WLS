@@ -30,17 +30,22 @@ A robust, full-stack enterprise learning and evaluation platform built to stream
 
 ---
 
-## 🗄️ Database Schema Overview (9 Models)
+## 🗄️ Database Schema Overview (14 Models)
 
-1. **`users`**: Base identity for Admins, Trainers, and Students (`id`, `role`, `registration_id`, `name`, `email`, `phone_number`, `password_hash`).
-2. **`classes`**: Academic batches/classes (`id`, `name`).
+1. **`users`**: Base identity for Admins, Trainers, and Students (`id`, `role`, `registration_id`, `name`, `email`, `phone_number`, `password_hash`, `bio`, `profile_photo`).
+2. **`classes`**: Academic batches/classes (`id`, `name`, `description`).
 3. **`class_trainers`**: Junction table mapping trainers to classes (`class_id`, `trainer_id`).
 4. **`class_students`**: Junction table mapping enrolled students to classes (`class_id`, `student_id`).
-5. **`quizzes`**: Quiz metadata and dynamic schedules (`id`, `class_id`, `title`, `opening_time`, `closing_time`, `total_marks`).
-6. **`questions`**: Individual quiz questions and options (`id`, `quiz_id`, `question_text`, `options` [JSONB], `correct_option`).
-7. **`quiz_attempts`**: Student submissions and automated grading scores (`id`, `quiz_id`, `student_id`, `answers` [JSONB], `score`).
-8. **`assignments`**: Assignment briefs and deadlines (`id`, `class_id`, `title`, `description`, `file_url`, `deadline`, `total_marks`).
-9. **`assignment_submissions`**: Student file uploads and instructor marks (`id`, `assignment_id`, `student_id`, `file_url`, `obtained_marks`).
+5. **`quizzes`**: Quiz metadata and dynamic schedules (`id`, `class_id`, `title`, `opening_time`, `closing_time`, `total_marks`, `questions_per_student`, `duration_minutes`, `suspension_enabled`, `suspension_minutes`, `allow_late_submission`, `late_submission_minutes`).
+6. **`questions`**: Individual quiz questions and options (`id`, `quiz_id`, `question_text`, `options` [JSON], `correct_option`, `marks`).
+7. **`quiz_attempts`**: Student submissions and automated grading scores (`id`, `quiz_id`, `student_id`, `answers` [JSON], `score`, `shuffle_seed`, `started_at`, `submitted_at`).
+8. **`quiz_suspensions`**: Tab-switch violation tracking (`id`, `quiz_id`, `student_id`, `violation_count`, `suspension_level`, `suspended_until`).
+9. **`assignments`**: Assignment briefs and deadlines (`id`, `class_id`, `title`, `description`, `file_url`, `deadline`, `total_marks`).
+10. **`assignment_submissions`**: Student file uploads and instructor marks (`id`, `assignment_id`, `student_id`, `file_url`, `obtained_marks`, `feedback`).
+11. **`posts`**: Social feed posts (`id`, `author_id`, `content`, `created_at`).
+12. **`post_classes`**: Junction table mapping posts to multiple classes (`post_id`, `class_id`).
+13. **`comments`**: Post comments (`id`, `post_id`, `author_id`, `content`).
+14. **`post_likes`**: Post likes (`id`, `post_id`, `user_id`).
 
 ---
 
@@ -70,6 +75,12 @@ npm run db:setup
 
 # 4. Start Next.js development server
 npm run dev
+
+# 5. Run tests (optional)
+npm test
+
+# 6. Run E2E tests (requires running dev server or CI)
+npm run test:e2e
 ```
 
 ---
@@ -88,6 +99,73 @@ See [DEPLOYMENT.md](file:///DEPLOYMENT.md) for full instructions:
    - `ADMIN_EMAIL`: `wessamaftab@gmail.com`
    - `ADMIN_PASSWORD`: `default@123`
    - `ADMIN_NAME`: `Wessam Aftab (Master Admin)`
+
+---
+
+## 📚 Project Files & Documentation Index
+
+All project files are listed below so you know what to read and where things live.
+
+### Documentation (read these first)
+| File | Description |
+| :--- | :--- |
+| `README.md` | Project overview, features, setup, and this file index |
+| `ARCHITECTURE.md` | Full technical architecture: directory structure, DB schema, RBAC, data flow, security |
+| `feature.md` | Detailed feature documentation for every module |
+| `DEPLOYMENT.md` | Vercel & Neon DB deployment guide (local-only, gitignored) |
+| `testing.md` | Test plan, setup, edge cases, run commands, latest results (local-only, gitignored) |
+| `AGENTS.md` | Agent/coding rules (local-only, gitignored) |
+| `CLAUDE.md` | Claude context (local-only, gitignored) |
+| `design.md` | Design notes (local-only, gitignored) |
+| `task.md` | Task tracking (local-only, gitignored) |
+| `WLS_STRUCTURE.md` | Structure notes (local-only, gitignored) |
+| `PROMPT_CONTEXT_LOG.md` | Prompt context log (local-only, gitignored) |
+
+### Application Source
+| Path | Description |
+| :--- | :--- |
+| `app/` | Next.js App Router pages and API routes |
+| `app/admin/dashboard/page.tsx` | Master admin console (classes, trainers, CSV import, student directory) |
+| `app/trainer/dashboard/page.tsx` | Trainer portal (quiz engine, assignments, export, student directory) |
+| `app/student/dashboard/page.tsx` | Student portal (quizzes, assignments, scorecard) |
+| `app/student/exam/[id]/page.tsx` | Secure exam taking with proctoring |
+| `app/feed/page.tsx` | Full-screen social feed |
+| `app/login/page.tsx` | Universal login portal |
+| `app/register/page.tsx` | Student/Trainer registration (role selector + class dropdown) |
+| `app/page.tsx` | Landing page |
+| `components/` | Reusable UI components (Navbar, Footer, ThemeProvider, ThemeToggle, IconInput, Skeleton, StudentDirectory, FormattedContent) |
+| `lib/` | Utilities: `auth.ts` (JWT/bcrypt/RBAC), `prisma.ts`, `quiz-randomizer.ts`, `export-excel.ts` |
+| `proxy.ts` | Middleware route protection (RBAC) |
+
+### Database
+| Path | Description |
+| :--- | :--- |
+| `prisma/schema.prisma` | 14-model Prisma schema (PostgreSQL) |
+| `prisma/seed.ts` | Seeder (master admin, trainers, classes, students, quizzes) |
+
+### Configuration
+| Path | Description |
+| :--- | :--- |
+| `package.json` | Dependencies & scripts |
+| `tsconfig.json` | TypeScript config |
+| `next.config.ts` | Next.js config |
+| `eslint.config.mjs` | ESLint config |
+| `postcss.config.mjs` | PostCSS/Tailwind config |
+| `.env.example` | Environment variable template |
+| `.gitignore` | Git ignore rules |
+
+### Static Assets
+| Path | Description |
+| :--- | :--- |
+| `public/` | Static files, PWA manifest, service worker |
+
+### Testing (local-only, gitignored)
+| Path | Description |
+| :--- | :--- |
+| `tests/` | Vitest unit/integration/component tests |
+| `e2e/` | Playwright E2E smoke tests |
+| `vitest.config.ts` | Vitest configuration |
+| `playwright.config.ts` | Playwright configuration |
 
 ---
 

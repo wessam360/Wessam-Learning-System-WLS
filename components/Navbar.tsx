@@ -4,7 +4,7 @@ import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, usePathname } from 'next/navigation';
 import { ThemeToggle } from './ThemeToggle';
-import { LogOut, ShieldCheck, UserCheck, Home, LogIn, Menu, X, CheckSquare, MessageCircle } from 'lucide-react';
+import { LogOut, ShieldCheck, UserCheck, Home, LogIn, Menu, X, CheckSquare, MessageCircle, UserPlus } from 'lucide-react';
 
 interface UserSession {
   id: string;
@@ -104,6 +104,17 @@ export function Navbar() {
 
           {user?.role === 'TRAINER' && (
             <Link
+              href="/trainer/dashboard"
+              className={`flex items-center gap-1.5 text-xs sm:text-sm font-medium transition-colors ${
+                pathname.startsWith('/trainer') ? 'text-blue-500 font-semibold' : 'text-[var(--muted-text)] hover:text-[var(--foreground)]'
+              }`}
+            >
+              <UserCheck className="w-4 h-4" /> Trainer Portal
+            </Link>
+          )}
+
+          {user?.role === 'TRAINER' && (
+            <Link
               href="/feed"
               className={`flex items-center gap-1.5 text-xs sm:text-sm font-medium transition-colors ${
                 pathname === '/feed' ? 'text-blue-500 font-semibold' : 'text-[var(--muted-text)] hover:text-[var(--foreground)]'
@@ -143,12 +154,20 @@ export function Navbar() {
           )}
 
           {!user && (
-            <Link
-              href="/login"
-              className="text-xs sm:text-sm font-medium text-[var(--muted-text)] hover:text-[var(--foreground)] transition-colors"
-            >
-              Sign In
-            </Link>
+            <>
+              <Link
+                href="/register"
+                className="text-xs sm:text-sm font-medium text-[var(--muted-text)] hover:text-[var(--foreground)] transition-colors"
+              >
+                <UserPlus className="w-3.5 h-3.5 inline mr-1" /> Register
+              </Link>
+              <Link
+                href="/login"
+                className="text-xs sm:text-sm font-medium text-[var(--muted-text)] hover:text-[var(--foreground)] transition-colors"
+              >
+                <LogIn className="w-3.5 h-3.5 inline mr-1" /> Sign In
+              </Link>
+            </>
           )}
         </nav>
 
@@ -172,14 +191,7 @@ export function Navbar() {
                 <LogOut className="w-3.5 h-3.5" /> Logout
               </button>
             </div>
-          ) : (
-            <Link
-              href="/login"
-              className="wls-btn-primary py-2 px-3.5 text-xs font-semibold"
-            >
-              <LogIn className="w-3.5 h-3.5" /> Sign In
-            </Link>
-          )}
+          ) : null}
         </div>
 
         {/* Mobile Hamburger Toggle Button */}
@@ -297,12 +309,20 @@ export function Navbar() {
                 </button>
               </div>
             ) : (
-              <Link
-                href="/login"
-                className="w-full wls-btn-primary py-2 text-xs font-semibold"
-              >
-                <LogIn className="w-3.5 h-3.5" /> Sign In
-              </Link>
+              <div className="flex flex-col gap-2">
+                <Link
+                  href="/register"
+                  className="w-full inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg bg-blue-600 text-white font-semibold text-xs shadow-lg shadow-blue-500/30 hover:bg-blue-700 transition-all duration-300"
+                >
+                  <UserPlus className="w-3.5 h-3.5" /> Register
+                </Link>
+                <Link
+                  href="/login"
+                  className="w-full inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg bg-[var(--card-bg)] border border-[var(--card-border)] text-[var(--foreground)] font-semibold text-xs hover:border-blue-500/50 transition-all duration-300"
+                >
+                  <LogIn className="w-3.5 h-3.5" /> Sign In
+                </Link>
+              </div>
             )}
           </div>
         </div>

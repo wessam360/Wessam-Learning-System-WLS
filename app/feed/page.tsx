@@ -4,6 +4,7 @@ import React, { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { FormattedContent } from '@/components/FormattedContent';
+import { SkeletonList } from '@/components/Skeleton';
 import {
   MessageCircle,
   Send,
@@ -500,9 +501,7 @@ export default function FeedPage() {
 
         {/* Feed list */}
         {loading ? (
-          <div className="flex items-center justify-center py-12">
-            <Loader2 className="w-6 h-6 animate-spin text-blue-500" />
-          </div>
+          <SkeletonList count={3} />
         ) : posts.length === 0 ? (
           <div className="wls-card p-8 text-center">
             <MessageCircle className="w-10 h-10 text-[var(--muted-text)] mx-auto mb-3" />

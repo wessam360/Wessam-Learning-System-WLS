@@ -18,10 +18,11 @@ wls/
 │   │   │   ├── students/import-csv/route.ts # POST: Transactional bulk CSV student ingestion
 │   │   │   └── trainers/route.ts         # GET/POST: Trainer registration & class assignments
 │   │   ├── auth/
+│   │   │   ├── classes/route.ts         # GET: List all classes (for registration dropdown)
 │   │   │   ├── login/route.ts            # POST: Universal auth (email or reg ID) + auto Master Admin bootstrap
 │   │   │   ├── logout/route.ts           # POST: Cookie session destruction
 │   │   │   ├── me/route.ts               # GET: Current authenticated user session
-│   │   │   └── register/route.ts         # POST: Trainer registration
+│   │   │   └── register/route.ts         # POST: Student/Trainer registration (with optional class assignment)
 │   │   ├── export/
 │   │   │   └── excel/route.ts            # GET: Stream consolidated class evaluation sheet (.xlsx)
 │   │   ├── feed/                         # Social Feed API
@@ -47,7 +48,7 @@ wls/
 │   │       └── quizzes/route.ts          # GET/POST/PATCH: Text-to-MCQ quiz engine & rescheduling
 │   ├── feed/page.tsx                     # Full-screen social feed (posts, comments, likes, profile)
 │   ├── login/page.tsx                    # Universal login portal
-│   ├── register/page.tsx                 # Trainer registration portal
+│   ├── register/page.tsx                 # Student/Trainer registration portal (role selector + class dropdown)
 │   ├── student/
 │   │   ├── dashboard/page.tsx            # Student Portal: Timed exams, assignment uploads & analytics
 │   │   └── exam/[id]/page.tsx            # Secure exam taking with proctoring
@@ -58,7 +59,11 @@ wls/
 │   └── page.tsx                          # Enterprise landing page featuring RBAC access portals
 ├── components/                            # Reusable React UI Components
 │   ├── Footer.tsx                        # Creator credits & LinkedIn profile link
+│   ├── FormattedContent.tsx              # Markdown/code content renderer
+│   ├── IconInput.tsx                     # Reusable input with leading icon (consistent spacing)
 │   ├── Navbar.tsx                        # Sticky navigation bar with role badges, mobile drawer & feed icon
+│   ├── Skeleton.tsx                      # Loading skeleton placeholder
+│   ├── StudentDirectory.tsx              # Student CRUD directory (filter/search/add/edit/delete)
 │   ├── ThemeProvider.tsx                 # Dark/Light mode React Context provider
 │   └── ThemeToggle.tsx                   # Dark/Light theme switcher button
 ├── lib/                                   # Utility Libraries & Service Layer
@@ -69,7 +74,17 @@ wls/
 ├── prisma/                               # Database Configuration & Migration Scripts
 │   ├── schema.prisma                     # 15-model Relational Database Schema definition
 │   └── seed.ts                           # Seeder script for Master Admin, Trainers, Classes, Students, Quizzes
-├── .env                                  # Local Environment Variables
+├── tests/                                  # Vitest unit/integration/component tests
+│   ├── setup.ts                          # Global test setup (jest-dom, next/* mocks)
+│   ├── auth.test.ts                      # Auth pure functions
+│   ├── quiz-randomizer.test.ts           # Quiz randomizer determinism
+│   ├── register.test.ts                  # Registration API route
+│   ├── IconInput.test.tsx                # IconInput component
+│   └── tsconfig.json                     # Test-specific TS config
+├── e2e/                                   # Playwright E2E smoke tests
+│   └── smoke.spec.ts
+├── vitest.config.ts                       # Vitest configuration
+├── playwright.config.ts                   # Playwright configuration
 ├── .env.example                          # Environment Variables Template
 ├── ARCHITECTURE.md                       # This file
 ├── DEPLOYMENT.md                         # Vercel & Neon DB 1-Click Deployment Guide
@@ -88,7 +103,7 @@ wls/
   2. `Class`: Academic classes / batches (`id`, `name`, `description`, `createdAt`).
   3. `ClassTrainer`: Junction table mapping trainers to classes (`classId`, `trainerId`).
   4. `ClassStudent`: Junction table mapping enrolled students to classes (`classId`, `studentId`).
-  5. `Quiz`: Quiz metadata and dynamic schedules (`id`, `classId`, `title`, `openingTime`, `closingTime`, `totalMarks`, `questionsPerStudent`, `durationMinutes`).
+  5. `Quiz`: Quiz metadata and dynamic schedules (`id`, `classId`, `title`, `openingTime`, `closingTime`, `totalMarks`, `questionsPerStudent`, `durationMinutes`, `suspensionEnabled`, `suspensionMinutes`, `allowLateSubmission`, `lateSubmissionMinutes`).
   6. `Question`: Individual quiz questions and options (`id`, `quizId`, `questionText`, `options` [JSON array], `correctOption`, `marks`).
   7. `QuizAttempt`: Student submissions and automated grading results (`id`, `quizId`, `studentId`, `answers` [JSON], `score`, `startedAt`, `submittedAt`, `shuffleSeed`).
   8. `QuizSuspension`: Tab switch violation tracking (`id`, `quizId`, `studentId`, `violationCount`, `suspensionLevel`, `suspendedUntil`).

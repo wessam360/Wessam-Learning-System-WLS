@@ -250,6 +250,15 @@ export default function AdminDashboardPage() {
   const handleAssignTrainer = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!assignClassId || !assignTrainerId) return;
+
+    // "No Class" sentinel — skip actual assignment
+    if (assignClassId === '__NO_CLASS__') {
+      setSuccess('Trainer set to No Class (unassigned).');
+      setAssignClassId('');
+      setAssignTrainerId('');
+      return;
+    }
+
     setAssigningTrainer(true);
     setError(null);
     try {
@@ -408,6 +417,40 @@ export default function AdminDashboardPage() {
     { id: 'CSV_IMPORT', label: 'Bulk Student Import', icon: Upload },
     { id: 'STUDENT_DIRECTORY', label: 'Student Directory', icon: Users },
   ];
+
+  if (!authChecked) {
+    return (
+      <div className="flex items-center justify-center h-screen">
+        <Loader2 className="w-8 h-8 animate-spin text-blue-500" />
+      </div>
+    );
+  }
+
+  if (loading) {
+    return (
+      <div className="w-full min-h-[calc(100vh-4rem)] flex flex-col md:flex-row bg-[var(--background)]">
+        <aside className="hidden md:block w-72 shrink-0 p-5 border-r border-[var(--card-border)]">
+          <div className="space-y-3">
+            <div className="h-4 w-32 bg-[var(--card-border)] animate-pulse rounded" />
+            <div className="h-4 w-24 bg-[var(--card-border)] animate-pulse rounded" />
+          </div>
+        </aside>
+        <main className="flex-1 p-5 sm:p-8 space-y-6">
+          <div className="space-y-4">
+            <div className="h-6 w-48 bg-[var(--card-border)] animate-pulse rounded" />
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+              {[1, 2, 3].map((i) => (
+                <div key={i} className="wls-card p-6 space-y-3">
+                  <div className="h-4 w-3/4 bg-[var(--card-border)] animate-pulse rounded" />
+                  <div className="h-3 w-1/2 bg-[var(--card-border)] animate-pulse rounded" />
+                </div>
+              ))}
+            </div>
+          </div>
+        </main>
+      </div>
+    );
+  }
 
   return (
     <div className="w-full min-h-[calc(100vh-4rem)] flex flex-col md:flex-row bg-[var(--background)]">
@@ -961,6 +1004,7 @@ export default function AdminDashboardPage() {
                           {c.name}
                         </option>
                       ))}
+                      <option value="__NO_CLASS__">No Class</option>
                     </select>
                   </div>
                   <button

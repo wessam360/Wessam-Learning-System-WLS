@@ -76,3 +76,17 @@ design.md
 prisma/dev.db
 prisma/*.db
 prisma/*.db-journal
+# Testing artifacts
+testing.md
+/coverage
+/playwright-report
+/test-results
+/playwright/.cache
+
+# Deployment docs (local only)
+DEPLOYMENT.md
+# Testing infrastructure (local only)
+tests/
+e2e/
+vitest.config.ts
+playwright.config.ts

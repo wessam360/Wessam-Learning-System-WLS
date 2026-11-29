@@ -128,9 +128,15 @@ export default function LoginPage() {
           </form>
 
           {/* Footer Links */}
-          <div className="pt-4 border-t border-[var(--card-border)] text-center">
+          <div className="pt-4 border-t border-[var(--card-border)] text-center space-y-3">
             <p className="text-xs text-[var(--muted-text)]">
-              Need access? Contact your administrator for credentials.
+              Don&apos;t have an account?{' '}
+              <Link href="/register" className="font-semibold text-[var(--accent-primary)] hover:underline">
+                Register
+              </Link>
+            </p>
+            <p className="text-xs text-[var(--muted-text)]">
+              Need help? Contact your administrator for credentials.
             </p>
           </div>
         </div>

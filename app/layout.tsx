@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { Inter } from 'next/font/google';
+import Script from 'next/script';
 import './globals.css';
 import { ThemeProvider } from '@/components/ThemeProvider';
 import { Navbar } from '@/components/Navbar';
@@ -37,17 +38,26 @@ export default function RootLayout({
         <meta name="apple-mobile-web-app-status-bar-style" content="default" />
         <meta name="apple-mobile-web-app-title" content="WLS" />
         <link rel="apple-touch-icon" href="/images.png" />
-        <script
-          dangerouslySetInnerHTML={{
-            __html: `
+        <Script id="sw-register" strategy="beforeInteractive">
+          {`
+            if (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') {
               if ('serviceWorker' in navigator) {
-                window.addEventListener('load', () => {
-                  navigator.serviceWorker.register('/sw.js').catch(() => {});
+                navigator.serviceWorker.getRegistrations().then(function(regs) {
+                  for (var r of regs) { r.unregister(); }
                 });
               }
-            `,
-          }}
-        />
+              if (window.caches) {
+                caches.keys().then(function(keys) {
+                  for (var k of keys) { caches.delete(k); }
+                });
+              }
+            } else if ('serviceWorker' in navigator) {
+              window.addEventListener('load', () => {
+                navigator.serviceWorker.register('/sw.js').catch(() => {});
+              });
+            }
+          `}
+        </Script>
       </head>
       <body suppressHydrationWarning className={`${inter.className} min-h-screen flex flex-col antialiased bg-[var(--background)] text-[var(--foreground)]`}>
         <ThemeProvider>

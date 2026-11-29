@@ -78,6 +78,10 @@ model Quiz {
   totalMarks          Float     @default(100)
   questionsPerStudent Int?      // If set, randomly selects this many MCQs per student from the question pool
   durationMinutes     Int?      // Per-student exam duration in minutes (null = until closingTime)
+  suspensionEnabled   Boolean   @default(true)  // Enable tab-switch suspension feature
+  suspensionMinutes   Int       @default(5)      // Base suspension duration in minutes (doubles each time)
+  allowLateSubmission Boolean   @default(false) // Allow submission after closing time
+  lateSubmissionMinutes Int     @default(0)     // Grace minutes allowed for late submission
   createdAt           DateTime  @default(now())
   updatedAt           DateTime  @updatedAt
 

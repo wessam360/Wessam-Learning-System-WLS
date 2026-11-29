@@ -113,7 +113,12 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
       return NextResponse.json({ error: 'This exam has not opened yet.' }, { status: 403 });
     }
     if (!attempt && now > new Date(quiz.closingTime)) {
-      return NextResponse.json({ error: 'This exam has closed.' }, { status: 403 });
+      // Allow late submission grace window
+      const lateMinutes = quiz.allowLateSubmission ? (quiz.lateSubmissionMinutes || 0) : 0;
+      const graceMs = lateMinutes * 60 * 1000;
+      if (now.getTime() > new Date(quiz.closingTime).getTime() + graceMs) {
+        return NextResponse.json({ error: 'This exam has closed.' }, { status: 403 });
+      }
     }
 
     // Create persistent session on first open; reuse existing session on reload/re-entry
@@ -291,10 +296,13 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       return NextResponse.json({ error: 'Exam is not yet open.' }, { status: 403 });
     }
 
-    // Enforce server-side session expiration + 30s grace buffer
+    // Enforce server-side session expiration + grace buffer
     const startedAt = existingAttempt?.startedAt ?? now;
     const expiresAt = computeExpiresAt(startedAt, quiz.durationMinutes, quiz.closingTime);
-    const graceBuffer = 30 * 1000;
+    let graceBuffer = 30 * 1000;
+    if (quiz.allowLateSubmission) {
+      graceBuffer = (quiz.lateSubmissionMinutes || 0) * 60 * 1000 + 30 * 1000;
+    }
     if (now.getTime() > expiresAt.getTime() + graceBuffer) {
       return NextResponse.json({ error: 'Exam submission deadline has passed.' }, { status: 403 });
     }

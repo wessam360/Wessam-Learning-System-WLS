@@ -23,9 +23,14 @@ WLS is a high-performance Learning Management System designed for class orchestr
 - Master admin account auto-created on first login if none exists
 - Credentials configurable via `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `ADMIN_NAME` env vars
 
-### Trainer Self-Registration
-- `/register` page allows trainer account creation
+### Self-Registration (Student & Trainer)
+- `/register` page allows both student and trainer account creation
+- Role selector (Student / Trainer cards) with descriptive subtitles
+- Optional class selection from dropdown of existing classes
+- "No Class" option leaves the account unassigned (master assigns later)
+- Trainers may create a new class via "Course Name" field instead of selecting an existing one
 - Cannot self-register as ADMIN (enforced server-side)
+- Registration API supports STUDENT and TRAINER roles; trainer creates a Class with courseName when no class selected
 
 ---
 
@@ -85,6 +90,8 @@ WLS is a high-performance Learning Management System designed for class orchestr
 - Questions per student (random draw from pool)
 - Marks per question (1-100)
 - Test duration in minutes (or until closing time)
+- Tab-switch suspension: configurable enable/disable, base suspension minutes (doubles per violation)
+- Late submission: optional grace period after closing time
 - Total marks auto-calculated
 
 ### Random Question Draw
@@ -242,9 +249,9 @@ WLS is a high-performance Learning Management System designed for class orchestr
 | `Class` | Academic batches | id, name, description, createdAt |
 | `ClassTrainer` | Junction: Trainer ↔ Class | classId, trainerId (unique pair) |
 | `ClassStudent` | Junction: Student ↔ Class | classId, studentId (unique pair) |
-| `Quiz` | Timed exams | id, classId, title, openingTime, closingTime, totalMarks, questionsPerStudent, durationMinutes |
+| `Quiz` | Timed exams | id, classId, title, openingTime, closingTime, totalMarks, questionsPerStudent, durationMinutes, suspensionEnabled, suspensionMinutes, allowLateSubmission, lateSubmissionMinutes |
 | `Question` | MCQs | id, quizId, questionText, options (JSON), correctOption, marks |
-| `QuizAttempt` | Student submissions | id, quizId, studentId, answers (JSON), score, startedAt, submittedAt (unique per quiz+student) |
+| `QuizAttempt` | Student submissions | id, quizId, studentId, answers (JSON), score, startedAt, submittedAt, shuffleSeed (unique per quiz+student) |
 | `Assignment` | Coursework briefs | id, classId, title, description, fileUrl, deadline, totalMarks |
 | `AssignmentSubmission` | Student uploads + grading | id, assignmentId, studentId, fileUrl, obtainedMarks, feedback, submittedAt (unique per assignment+student) |
 
@@ -312,7 +319,38 @@ WLS is a high-performance Learning Management System designed for class orchestr
 
 ---
 
-## 10. Performance & Security
+## 10. Testing
+
+### Test Stack
+- Unit/Integration/Component: Vitest 3 + jsdom + @testing-library/react
+- E2E: Playwright (Chromium + mobile Chrome)
+- Coverage: @vitest/coverage-v8 (./coverage, gitignored)
+
+### Test Layers
+- Unit: `lib/quiz-randomizer.ts`, `lib/auth.ts` pure functions (hash, JWT, RBAC)
+- Integration: `POST /api/auth/register` (validation, duplicate, student/trainer, class assignment, no-class)
+- Component: `IconInput` (spacing, prop forwarding)
+- E2E: smoke tests (home/login/register render, unauth redirects, icon padding)
+
+### Test Files
+- `tests/quiz-randomizer.test.ts` (14)
+- `tests/auth.test.ts` (9)
+- `tests/register.test.ts` (7)
+- `tests/IconInput.test.tsx` (3)
+- `e2e/smoke.spec.ts` (6)
+
+### Run Commands
+- `npm test` — unit/integration/component
+- `npm run test:watch` — watch mode
+- `npm run test:coverage` — coverage report
+- `npm run test:e2e` — Playwright E2E
+- `npm run test:e2e:ui` — Playwright UI mode
+
+### Test Results (latest)
+- 4 test files, 33 tests passed
+- E2E not run locally (requires DB + dev server); CI runs via webServer
+
+## 11. Performance & Security
 
 ### Performance
 - Next.js 16 with Turbopack

@@ -24,6 +24,7 @@ import {
   Menu,
   X,
 } from 'lucide-react';
+import { SkeletonList } from '@/components/Skeleton';
 
 interface QuizItem {
   id: string;
@@ -163,6 +164,19 @@ const [studentProfile, setStudentProfile] = useState<any | null>(null);
     return (
       <div className="flex items-center justify-center h-screen">
         <Loader2 className="w-8 h-8 animate-spin" />
+      </div>
+    );
+  }
+
+  if (loading) {
+    return (
+      <div className="w-full min-h-[calc(100vh-4rem)] flex flex-col md:flex-row bg-[var(--background)]">
+        <aside className="hidden md:block w-72 shrink-0 p-5 border-r border-[var(--card-border)]">
+          <SkeletonList count={1} />
+        </aside>
+        <main className="flex-1 p-5 sm:p-8 space-y-6">
+          <SkeletonList count={3} />
+        </main>
       </div>
     );
   }

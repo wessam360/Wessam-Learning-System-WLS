@@ -228,7 +228,7 @@ export async function PUT(req: Request) {
     }
 
     const body = await req.json();
-    const { studentId, name, email, phoneNumber, registrationId, password } = body;
+    const { studentId, name, email, phoneNumber, registrationId, password, classId } = body;
 
     if (!studentId) {
       return NextResponse.json({ error: 'studentId is required.' }, { status: 400 });
@@ -247,6 +247,16 @@ export async function PUT(req: Request) {
           { error: 'You do not have access to this student.' },
           { status: 403 }
         );
+      }
+    }
+
+    // If changing class, verify trainer has access to the new class
+    if (classId !== undefined && classId && classId !== '__NO_CLASS__' && session.role === 'TRAINER') {
+      const cls = await prisma.class.findFirst({
+        where: { id: classId, trainers: { some: { trainerId: session.id } } },
+      });
+      if (!cls) {
+        return NextResponse.json({ error: 'You do not have access to this class.' }, { status: 403 });
       }
     }
 
@@ -269,6 +279,24 @@ export async function PUT(req: Request) {
         updatedAt: true,
       },
     });
+
+    // Update class enrollment if classId provided
+    if (classId !== undefined) {
+      // Remove from trainer's accessible classes only (safety)
+      await prisma.classStudent.deleteMany({
+        where: {
+          studentId,
+          class: { trainers: { some: { trainerId: session.id } } },
+        },
+      });
+      if (classId && classId !== '__NO_CLASS__') {
+        await prisma.classStudent.upsert({
+          where: { classId_studentId: { classId, studentId } },
+          update: {},
+          create: { classId, studentId },
+        });
+      }
+    }
 
     return NextResponse.json({ success: true, student: updated });
   } catch (error: unknown) {

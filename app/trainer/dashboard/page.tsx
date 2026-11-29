@@ -112,6 +112,14 @@ export default function TrainerDashboardPage() {
   const [marksPerQuestion, setMarksPerQuestion] = useState(1);
   const [questionsToDraw, setQuestionsToDraw] = useState<string>(''); // empty = all; number = random subset per student
   const [durationMinutes, setDurationMinutes] = useState<string>('30'); // exam timer in minutes
+  const [suspensionEnabled, setSuspensionEnabled] = useState<boolean>(true);
+  const [suspensionMinutes, setSuspensionMinutes] = useState<string>('5');
+  const [allowLateSubmission, setAllowLateSubmission] = useState<boolean>(false);
+  const [lateSubmissionMinutes, setLateSubmissionMinutes] = useState<string>('0');
+  const [rescheduleSuspensionEnabled, setRescheduleSuspensionEnabled] = useState<boolean>(true);
+  const [rescheduleSuspensionMinutes, setRescheduleSuspensionMinutes] = useState<string>('5');
+  const [rescheduleAllowLate, setRescheduleAllowLate] = useState<boolean>(false);
+  const [rescheduleLateMinutes, setRescheduleLateMinutes] = useState<string>('0');
   const [parseError, setParseError] = useState<string | null>(null);
   const [quizInputMode, setQuizInputMode] = useState<'text' | 'excel'>('text');
   const [quizExcelFileName, setQuizExcelFileName] = useState('');
@@ -419,6 +427,10 @@ export default function TrainerDashboardPage() {
           totalMarks: totalQuizMarks,
           questionsPerStudent: effectiveDraw,
           durationMinutes: parsedDur,
+          suspensionEnabled,
+          suspensionMinutes: suspensionMinutes.trim() ? Number(suspensionMinutes) : 5,
+          allowLateSubmission,
+          lateSubmissionMinutes: lateSubmissionMinutes.trim() ? Number(lateSubmissionMinutes) : 0,
           questions: questionsToSend,
         }),
       });
@@ -438,6 +450,10 @@ export default function TrainerDashboardPage() {
       setMarksPerQuestion(1);
       setQuestionsToDraw('');
       setDurationMinutes('30');
+      setSuspensionEnabled(true);
+      setSuspensionMinutes('5');
+      setAllowLateSubmission(false);
+      setLateSubmissionMinutes('0');
       setExpandedQ(null);
       fetchClassDetails(selectedClassId);
     } catch (err: any) {
@@ -468,6 +484,10 @@ const handleRescheduleQuiz = async (e: React.FormEvent) => {
           openingTime: rescheduleOpening,
           closingTime: rescheduleClosing,
           durationMinutes: rescheduleDuration.trim() || null,
+          suspensionEnabled: rescheduleSuspensionEnabled,
+          suspensionMinutes: rescheduleSuspensionMinutes.trim() ? Number(rescheduleSuspensionMinutes) : 5,
+          allowLateSubmission: rescheduleAllowLate,
+          lateSubmissionMinutes: rescheduleLateMinutes.trim() ? Number(rescheduleLateMinutes) : 0,
         }),
       });
       const data = await res.json();
@@ -477,6 +497,10 @@ const handleRescheduleQuiz = async (e: React.FormEvent) => {
       setRescheduleOpening('');
       setRescheduleClosing('');
       setRescheduleDuration('');
+      setRescheduleSuspensionEnabled(true);
+      setRescheduleSuspensionMinutes('5');
+      setRescheduleAllowLate(false);
+      setRescheduleLateMinutes('0');
       fetchClassDetails(selectedClassId);
     } catch (err: any) {
       setError(err.message);
@@ -642,6 +666,41 @@ const handleRetakeAssignment = async (e: React.FormEvent) => {
     { id: 'GRADEBOOK', label: 'Marksheet & Export', icon: Award },
     { id: 'STUDENT_DIRECTORY', label: 'Student Directory', icon: Users },
   ];
+  
+  if (!authChecked) {
+    return (
+      <div className="flex items-center justify-center h-screen">
+        <Loader2 className="w-8 h-8 animate-spin text-blue-500" />
+      </div>
+    );
+  }
+
+  if (loading) {
+    return (
+      <div className="w-full min-h-[calc(100vh-4rem)] flex flex-col md:flex-row bg-[var(--background)]">
+        <aside className="hidden md:block w-72 shrink-0 p-5 border-r border-[var(--card-border)]">
+          <div className="space-y-3">
+            <div className="h-4 w-32 bg-[var(--card-border)] animate-pulse rounded" />
+            <div className="h-4 w-24 bg-[var(--card-border)] animate-pulse rounded" />
+          </div>
+        </aside>
+        <main className="flex-1 p-5 sm:p-8 space-y-6">
+          <div className="space-y-4">
+            <div className="h-6 w-48 bg-[var(--card-border)] animate-pulse rounded" />
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+              {[1, 2, 3].map((i) => (
+                <div key={i} className="wls-card p-6 space-y-3">
+                  <div className="h-4 w-3/4 bg-[var(--card-border)] animate-pulse rounded" />
+                  <div className="h-3 w-1/2 bg-[var(--card-border)] animate-pulse rounded" />
+                  <div className="h-3 w-2/3 bg-[var(--card-border)] animate-pulse rounded" />
+                </div>
+              ))}
+            </div>
+          </div>
+        </main>
+      </div>
+    );
+  }
 
   return (
     <div className="w-full min-h-[calc(100vh-4rem)] flex flex-col md:flex-row bg-[var(--background)]">
@@ -977,6 +1036,18 @@ const handleRetakeAssignment = async (e: React.FormEvent) => {
                               <span>Test Timer: {quiz.durationMinutes} mins</span>
                             </div>
                           )}
+                          <div className="flex flex-wrap gap-1.5 mt-1">
+                            {quiz.suspensionEnabled && (
+                              <span className="text-[10px] px-2 py-0.5 rounded-full bg-red-50 dark:bg-red-950/60 text-red-600 dark:text-red-400 border border-red-200 dark:border-red-800 font-semibold">
+                                Suspension: {quiz.suspensionMinutes}m
+                              </span>
+                            )}
+                            {quiz.allowLateSubmission && (
+                              <span className="text-[10px] px-2 py-0.5 rounded-full bg-amber-50 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400 border border-amber-200 dark:border-amber-800 font-semibold">
+                                Late: +{quiz.lateSubmissionMinutes}m
+                              </span>
+                            )}
+                          </div>
                         </div>
                       </div>
 
@@ -997,6 +1068,10 @@ const handleRetakeAssignment = async (e: React.FormEvent) => {
                               setRescheduleOpening(new Date(quiz.openingTime).toISOString().slice(0, 16));
                               setRescheduleClosing(new Date(quiz.closingTime).toISOString().slice(0, 16));
                               setRescheduleDuration(quiz.durationMinutes ? String(quiz.durationMinutes) : '');
+                              setRescheduleSuspensionEnabled(quiz.suspensionEnabled !== false);
+                              setRescheduleSuspensionMinutes(String(quiz.suspensionMinutes ?? 5));
+                              setRescheduleAllowLate(Boolean(quiz.allowLateSubmission));
+                              setRescheduleLateMinutes(String(quiz.lateSubmissionMinutes ?? 0));
                             }}
                             className="wls-btn-secondary py-1 px-2.5 text-[10px] font-semibold"
                             title="Reschedule quiz and clear all previous attempts"
@@ -1159,6 +1234,63 @@ const handleRetakeAssignment = async (e: React.FormEvent) => {
                           onChange={(e) => setDurationMinutes(e.target.value)}
                           className="wls-input w-full mt-1.5 text-xs"
                         />
+                      </div>
+                    </div>
+
+                    {/* Quiz Features */}
+                    <div className="p-4 rounded-xl bg-[var(--table-header)] border border-[var(--card-border)] space-y-4">
+                      <h4 className="text-xs font-bold text-[var(--foreground)]">Quiz Features</h4>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        {/* Suspension Feature */}
+                        <div className="space-y-2">
+                          <label className="flex items-center gap-2 text-xs font-semibold text-[var(--foreground)] cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={suspensionEnabled}
+                              onChange={(e) => setSuspensionEnabled(e.target.checked)}
+                              className="w-4 h-4 text-blue-600 rounded"
+                            />
+                            Enable Suspension (Tab Switch)
+                          </label>
+                          {suspensionEnabled && (
+                            <div>
+                              <label className="text-[11px] text-[var(--muted-text)]">Base Suspension (mins)</label>
+                              <input
+                                type="number"
+                                min={1}
+                                max={60}
+                                value={suspensionMinutes}
+                                onChange={(e) => setSuspensionMinutes(e.target.value)}
+                                className="wls-input w-full mt-1 text-xs"
+                              />
+                            </div>
+                          )}
+                        </div>
+                        {/* Late Submission Feature */}
+                        <div className="space-y-2">
+                          <label className="flex items-center gap-2 text-xs font-semibold text-[var(--foreground)] cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={allowLateSubmission}
+                              onChange={(e) => setAllowLateSubmission(e.target.checked)}
+                              className="w-4 h-4 text-blue-600 rounded"
+                            />
+                            Allow Late Submission
+                          </label>
+                          {allowLateSubmission && (
+                            <div>
+                              <label className="text-[11px] text-[var(--muted-text)]">Grace Minutes After Close</label>
+                              <input
+                                type="number"
+                                min={0}
+                                max={120}
+                                value={lateSubmissionMinutes}
+                                onChange={(e) => setLateSubmissionMinutes(e.target.value)}
+                                className="wls-input w-full mt-1 text-xs"
+                              />
+                            </div>
+                          )}
+                        </div>
                       </div>
                     </div>
 
@@ -1448,18 +1580,73 @@ const handleRetakeAssignment = async (e: React.FormEvent) => {
                     />
                   </div>
                 </div>
-                <div>
-                  <label className="text-xs font-semibold text-[var(--foreground)]">Test Duration (Mins)</label>
-                  <input
-                    type="number"
-                    min={1}
-                    max={600}
-                    placeholder="Leave blank for closing-time limit"
-                    value={rescheduleDuration}
-                    onChange={(e) => setRescheduleDuration(e.target.value)}
-                    className="wls-input w-full mt-1.5 text-xs"
-                  />
-                </div>
+<div>
+                    <label className="text-xs font-semibold text-[var(--foreground)]">Test Duration (Mins)</label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={600}
+                      placeholder="Leave blank for closing-time limit"
+                      value={rescheduleDuration}
+                      onChange={(e) => setRescheduleDuration(e.target.value)}
+                      className="wls-input w-full mt-1.5 text-xs"
+                    />
+                  </div>
+
+                  {/* Quiz Features */}
+                  <div className="p-4 rounded-xl bg-[var(--table-header)] border border-[var(--card-border)] space-y-4">
+                    <h4 className="text-xs font-bold text-[var(--foreground)]">Quiz Features</h4>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <div className="space-y-2">
+                        <label className="flex items-center gap-2 text-xs font-semibold text-[var(--foreground)] cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={rescheduleSuspensionEnabled}
+                            onChange={(e) => setRescheduleSuspensionEnabled(e.target.checked)}
+                            className="w-4 h-4 text-blue-600 rounded"
+                          />
+                          Enable Suspension
+                        </label>
+                        {rescheduleSuspensionEnabled && (
+                          <div>
+                            <label className="text-[11px] text-[var(--muted-text)]">Base Suspension (mins)</label>
+                            <input
+                              type="number"
+                              min={1}
+                              max={60}
+                              value={rescheduleSuspensionMinutes}
+                              onChange={(e) => setRescheduleSuspensionMinutes(e.target.value)}
+                              className="wls-input w-full mt-1 text-xs"
+                            />
+                          </div>
+                        )}
+                      </div>
+                      <div className="space-y-2">
+                        <label className="flex items-center gap-2 text-xs font-semibold text-[var(--foreground)] cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={rescheduleAllowLate}
+                            onChange={(e) => setRescheduleAllowLate(e.target.checked)}
+                            className="w-4 h-4 text-blue-600 rounded"
+                          />
+                          Allow Late Submission
+                        </label>
+                        {rescheduleAllowLate && (
+                          <div>
+                            <label className="text-[11px] text-[var(--muted-text)]">Grace Minutes After Close</label>
+                            <input
+                              type="number"
+                              min={0}
+                              max={120}
+                              value={rescheduleLateMinutes}
+                              onChange={(e) => setRescheduleLateMinutes(e.target.value)}
+                              className="wls-input w-full mt-1 text-xs"
+                            />
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  </div>
 
                 <div className="pt-2 flex justify-end gap-2">
                   <button

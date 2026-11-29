@@ -61,7 +61,7 @@ export async function PATCH(req: Request) {
     }
 
     const body = await req.json();
-    const { quizId, openingTime, closingTime, durationMinutes } = body;
+    const { quizId, openingTime, closingTime, durationMinutes, suspensionEnabled, suspensionMinutes, allowLateSubmission, lateSubmissionMinutes } = body;
 
     if (!quizId) {
       return NextResponse.json({ error: 'quizId is required.' }, { status: 400 });
@@ -112,6 +112,30 @@ export async function PATCH(req: Request) {
       updateData.durationMinutes = parsed;
     }
 
+    if (suspensionEnabled !== undefined) {
+      updateData.suspensionEnabled = Boolean(suspensionEnabled);
+    }
+
+    if (suspensionMinutes !== undefined) {
+      const parsed = suspensionMinutes === null || suspensionMinutes === '' ? null : Number(suspensionMinutes);
+      if (parsed !== null && (isNaN(parsed) || parsed < 1)) {
+        return NextResponse.json({ error: 'Suspension minutes must be at least 1.' }, { status: 400 });
+      }
+      if (parsed !== null) updateData.suspensionMinutes = parsed;
+    }
+
+    if (allowLateSubmission !== undefined) {
+      updateData.allowLateSubmission = Boolean(allowLateSubmission);
+    }
+
+    if (lateSubmissionMinutes !== undefined) {
+      const parsed = lateSubmissionMinutes === null || lateSubmissionMinutes === '' ? 0 : Number(lateSubmissionMinutes);
+      if (isNaN(parsed) || parsed < 0) {
+        return NextResponse.json({ error: 'Late submission minutes must be 0 or greater.' }, { status: 400 });
+      }
+      updateData.lateSubmissionMinutes = parsed;
+    }
+
     // Reschedule: update quiz + delete all old attempts (marks removed)
     const [updatedQuiz] = await prisma.$transaction([
       prisma.quiz.update({
@@ -140,7 +164,7 @@ export async function POST(req: Request) {
     }
 
     const body = await req.json();
-    const { classId, title, openingTime, closingTime, totalMarks, questions, questionsPerStudent, durationMinutes } = body;
+    const { classId, title, openingTime, closingTime, totalMarks, questions, questionsPerStudent, durationMinutes, suspensionEnabled, suspensionMinutes, allowLateSubmission, lateSubmissionMinutes } = body;
 
     if (!classId || !title || !openingTime || !closingTime || !Array.isArray(questions)) {
       return NextResponse.json(
@@ -183,13 +207,31 @@ export async function POST(req: Request) {
     const effectivePerStudent =
       parsedPerStudent !== null && parsedPerStudent < questions.length ? parsedPerStudent : null;
 
-    const parsedDuration =
+const parsedDuration =
       durationMinutes !== undefined && durationMinutes !== null && durationMinutes !== ''
         ? Number(durationMinutes)
         : null;
 
     if (parsedDuration !== null && (isNaN(parsedDuration) || parsedDuration < 1)) {
       return NextResponse.json({ error: 'Duration (minutes) must be at least 1.' }, { status: 400 });
+    }
+
+    const parsedSuspensionEnabled = suspensionEnabled === undefined ? true : Boolean(suspensionEnabled);
+    const parsedSuspensionMinutes =
+      suspensionMinutes !== undefined && suspensionMinutes !== null && suspensionMinutes !== ''
+        ? Number(suspensionMinutes)
+        : 5;
+    if (isNaN(parsedSuspensionMinutes) || parsedSuspensionMinutes < 1) {
+      return NextResponse.json({ error: 'Suspension minutes must be at least 1.' }, { status: 400 });
+    }
+
+    const parsedAllowLate = allowLateSubmission === undefined ? false : Boolean(allowLateSubmission);
+    const parsedLateMinutes =
+      lateSubmissionMinutes !== undefined && lateSubmissionMinutes !== null && lateSubmissionMinutes !== ''
+        ? Number(lateSubmissionMinutes)
+        : 0;
+    if (isNaN(parsedLateMinutes) || parsedLateMinutes < 0) {
+      return NextResponse.json({ error: 'Late submission minutes must be 0 or greater.' }, { status: 400 });
     }
 
     // Prepare questions
@@ -220,6 +262,10 @@ export async function POST(req: Request) {
         totalMarks: calculatedTotalMarks,
         questionsPerStudent: effectivePerStudent,
         durationMinutes: parsedDuration,
+        suspensionEnabled: parsedSuspensionEnabled,
+        suspensionMinutes: parsedSuspensionMinutes,
+        allowLateSubmission: parsedAllowLate,
+        lateSubmissionMinutes: parsedLateMinutes,
         questions: {
           create: formattedQuestions,
         },

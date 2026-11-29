@@ -53,6 +53,19 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
 
     const { id } = await params;
 
+    const quiz = await prisma.quiz.findUnique({
+      where: { id },
+      select: { suspensionEnabled: true, suspensionMinutes: true },
+    });
+
+    // Increment shuffleSeed on QuizAttempt only if suspension feature enabled
+    if (quiz?.suspensionEnabled) {
+      await prisma.quizAttempt.updateMany({
+        where: { quizId: id, studentId: session.id },
+        data: { shuffleSeed: { increment: 1 } },
+      });
+    }
+
     const suspension = await prisma.quizSuspension.upsert({
       where: { quizId_studentId: { quizId: id, studentId: session.id } },
       create: { quizId: id, studentId: session.id, violationCount: 1, suspensionLevel: 0 },
@@ -60,6 +73,16 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     });
 
     const totalViolations = suspension.violationCount;
+
+    // If suspension feature disabled, never suspend
+    if (!quiz?.suspensionEnabled) {
+      return NextResponse.json({
+        success: true,
+        suspended: false,
+        violationCount: totalViolations,
+        message: 'Tab switch detected.',
+      });
+    }
 
     // First 2 violations: warning only
     if (totalViolations <= 2) {
@@ -72,9 +95,10 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       });
     }
 
-    // 3rd+ violation: suspend with doubling time (5, 10, 20, 40, ...)
-    const suspensionNumber = totalViolations - 2; // 1st, 2nd, 3rd suspension...
-    const durationMinutes = 5 * Math.pow(2, suspensionNumber - 1);
+    // 3rd+ violation: suspend with doubling time
+    const suspensionNumber = totalViolations - 2;
+    const baseMinutes = quiz?.suspensionMinutes ?? 5;
+    const durationMinutes = baseMinutes * Math.pow(2, suspensionNumber - 1);
     const suspendedUntil = new Date(Date.now() + durationMinutes * 60 * 1000);
 
     await prisma.quizSuspension.update({

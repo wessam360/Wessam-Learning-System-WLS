@@ -9,6 +9,7 @@ interface Student {
   email: string;
   registrationId: string | null;
   phoneNumber: string | null;
+  classes?: { id: string; name: string }[];
 }
 
 interface StudentDirectoryProps {
@@ -22,7 +23,7 @@ export default function StudentDirectory({ apiBase, classes }: StudentDirectoryP
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedClassId, setSelectedClassId] = useState('');
   const [editingStudent, setEditingStudent] = useState<Student | null>(null);
-  const [editForm, setEditForm] = useState({ name: '', email: '', registrationId: '', phoneNumber: '', password: '' });
+  const [editForm, setEditForm] = useState({ name: '', email: '', registrationId: '', phoneNumber: '', password: '', classId: '' });
   const [saving, setSaving] = useState(false);
   const [deletingStudent, setDeletingStudent] = useState<Student | null>(null);
   const [deleting, setDeleting] = useState(false);
@@ -35,10 +36,20 @@ export default function StudentDirectory({ apiBase, classes }: StudentDirectoryP
   const fetchStudents = async () => {
     setLoading(true);
     try {
-      const url = selectedClassId ? `${apiBase}/students?classId=${selectedClassId}` : `${apiBase}/students`;
+      let url: string;
+      if (selectedClassId === '__NO_CLASS__') {
+        url = `${apiBase}/students`;
+      } else {
+        url = selectedClassId ? `${apiBase}/students?classId=${selectedClassId}` : `${apiBase}/students`;
+      }
       const res = await fetch(url);
       const data = await res.json();
-      if (data.students) setStudents(data.students);
+      let students = data.students || [];
+      if (selectedClassId === '__NO_CLASS__') {
+        // Filter to students with no class assignments
+        students = students.filter((s: any) => !s.classes || s.classes.length === 0);
+      }
+      setStudents(students);
     } catch {
       setError('Failed to load students.');
     } finally {
@@ -50,7 +61,7 @@ export default function StudentDirectory({ apiBase, classes }: StudentDirectoryP
 
   const openEdit = (s: Student) => {
     setEditingStudent(s);
-    setEditForm({ name: s.name, email: s.email, registrationId: s.registrationId || '', phoneNumber: s.phoneNumber || '', password: '' });
+    setEditForm({ name: s.name, email: s.email, registrationId: s.registrationId || '', phoneNumber: s.phoneNumber || '', password: '', classId: (s.classes && s.classes.length > 0 ? s.classes[0].id : '') });
   };
 
   const handleSave = async () => {
@@ -133,13 +144,14 @@ export default function StudentDirectory({ apiBase, classes }: StudentDirectoryP
 
       <div className="flex flex-col sm:flex-row gap-3">
         <div className="relative flex-1">
-          <Search className="w-4 h-4 text-[var(--muted-text)] absolute left-3 top-1/2 -translate-y-1/2" />
-          <input type="text" placeholder="Search by name, email, reg ID, or phone..." value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} className="wls-input w-full pl-9 text-sm" />
+          <Search className="w-4 h-4 text-[var(--muted-text)] absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <input type="text" placeholder="Search by name, email, reg ID, or phone..." value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} className="wls-input w-full pl-12 text-sm" />
         </div>
         {classes.length > 0 && (
           <select value={selectedClassId} onChange={(e) => setSelectedClassId(e.target.value)} className="wls-input text-sm">
             <option value="">All Classes</option>
             {classes.map((c) => (<option key={c.id} value={c.id}>{c.name}</option>))}
+            <option value="__NO_CLASS__">No Class</option>
           </select>
         )}
         <button onClick={() => setShowAddModal(true)} className="wls-btn-primary py-2 px-4 text-sm shrink-0">+ Add Student</button>
@@ -195,6 +207,15 @@ export default function StudentDirectory({ apiBase, classes }: StudentDirectoryP
               <div><label className="text-xs font-semibold text-[var(--foreground)]">Registration ID</label><input type="text" value={editForm.registrationId} onChange={(e) => setEditForm({ ...editForm, registrationId: e.target.value })} className="wls-input w-full mt-1 text-sm" /></div>
               <div><label className="text-xs font-semibold text-[var(--foreground)]">Phone</label><input type="text" value={editForm.phoneNumber} onChange={(e) => setEditForm({ ...editForm, phoneNumber: e.target.value })} className="wls-input w-full mt-1 text-sm" /></div>
               <div><label className="text-xs font-semibold text-[var(--foreground)]">New Password (leave blank to keep)</label><input type="password" value={editForm.password} onChange={(e) => setEditForm({ ...editForm, password: e.target.value })} className="wls-input w-full mt-1 text-sm" /></div>
+              {classes.length > 0 && (
+                <div>
+                  <label className="text-xs font-semibold text-[var(--foreground)]">Enrolled Class</label>
+                  <select value={editForm.classId} onChange={(e) => setEditForm({ ...editForm, classId: e.target.value })} className="wls-input w-full mt-1 text-sm">
+                    <option value="">No Class</option>
+                    {classes.map((c) => (<option key={c.id} value={c.id}>{c.name}</option>))}
+                  </select>
+                </div>
+              )}
             </div>
             <div className="flex justify-end gap-2 pt-2">
               <button onClick={() => setEditingStudent(null)} className="wls-btn-secondary py-2 px-4 text-sm">Cancel</button>
@@ -244,7 +265,7 @@ export default function StudentDirectory({ apiBase, classes }: StudentDirectoryP
                 <div>
                   <label className="text-xs font-semibold text-[var(--foreground)]">Enroll in Class</label>
                   <select value={addForm.classId} onChange={(e) => setAddForm({ ...addForm, classId: e.target.value })} className="wls-input w-full mt-1 text-sm">
-                    <option value="">None</option>
+                    <option value="__NO_CLASS__">No Class</option>
                     {classes.map((c) => (<option key={c.id} value={c.id}>{c.name}</option>))}
                   </select>
                 </div>

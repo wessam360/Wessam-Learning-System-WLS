@@ -143,7 +143,7 @@ export async function POST(req: Request) {
       select: { id: true, name: true, email: true, registrationId: true, phoneNumber: true },
     });
 
-    if (classId) {
+    if (classId && classId !== '__NO_CLASS__') {
       await prisma.classStudent.create({
         data: { classId, studentId: student.id },
       });
@@ -165,7 +165,7 @@ export async function PUT(req: Request) {
     }
 
     const body = await req.json();
-    const { studentId, name, email, phoneNumber, registrationId, password } = body;
+    const { studentId, name, email, phoneNumber, registrationId, password, classId } = body;
 
     if (!studentId) {
       return NextResponse.json({ error: 'studentId is required.' }, { status: 400 });
@@ -190,6 +190,14 @@ export async function PUT(req: Request) {
         updatedAt: true,
       },
     });
+
+    // Update class enrollment if classId provided
+    if (classId !== undefined) {
+      await prisma.classStudent.deleteMany({ where: { studentId } });
+      if (classId && classId !== '__NO_CLASS__') {
+        await prisma.classStudent.create({ data: { classId, studentId } });
+      }
+    }
 
     return NextResponse.json({ success: true, student: updated });
   } catch (error: unknown) {

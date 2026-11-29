@@ -1,4 +1,4 @@
-const CACHE_NAME = 'wls-v1';
+const CACHE_NAME = 'wls-v2';
 const STATIC_ASSETS = [
   '/',
   '/images.png',
