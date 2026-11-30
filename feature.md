@@ -107,7 +107,28 @@ WLS is a high-performance Learning Management System designed for class orchestr
 - shuffleSeed changes deterministic seed for question selection and option shuffling
 - Student's progress preserved (answers keyed by option text, not index)
 
-### Quiz Rescheduling
+### Quiz Activate / Deactivate
+- Single toggle button per quiz card (▶ Activate / ⏸ Deactivate)
+- Immediate stop/start of quiz availability (server-side `isActive` flag)
+- Deactivating auto-submits all in-progress attempts (graded, `submittedAt=now`)
+- Inactive quizzes show as "Deactivated" and are not attemptable by students
+
+### Quiz Change Questions
+- "Change Qs" button opens a modal supporting text paste + Excel/CSV upload (same parser as creation)
+- Replaces all questions, recalculates totalMarks, clears prior attempts
+
+### Quiz Submissions View
+- Clickable submissions count opens a modal listing each submitted student: Name, Registration ID, Marks (score/total), percentage
+
+### Quiz Scheduling (Server Time Authority)
+- All opening/closing comparisons use server UTC time (`new Date()` in API routes)
+- Trainer inputs converted to ISO (UTC) on the client before sending
+- Student device clock does not affect quiz access or timer
+- Exam timer seeded from server-provided `remainingSeconds` + `serverTime` offset for countdown accuracy
+
+### Quiz Card UI
+- Responsive layout (buttons wrap on small screens, titles break words)
+- Status badge: Active Exam / Upcoming / Closed / Deactivated
 - Trainer can reschedule any quiz (change opening/closing times and duration)
 - "Reschedule" button on each quiz card in trainer dashboard
 - Reschedule modal with new opening time, closing time, and optional duration
@@ -249,7 +270,7 @@ WLS is a high-performance Learning Management System designed for class orchestr
 | `Class` | Academic batches | id, name, description, createdAt |
 | `ClassTrainer` | Junction: Trainer ↔ Class | classId, trainerId (unique pair) |
 | `ClassStudent` | Junction: Student ↔ Class | classId, studentId (unique pair) |
-| `Quiz` | Timed exams | id, classId, title, openingTime, closingTime, totalMarks, questionsPerStudent, durationMinutes, suspensionEnabled, suspensionMinutes, allowLateSubmission, lateSubmissionMinutes |
+| `Quiz` | Timed exams | id, classId, title, openingTime, closingTime, totalMarks, questionsPerStudent, durationMinutes, suspensionEnabled, suspensionMinutes, allowLateSubmission, lateSubmissionMinutes, isActive (manual toggle) |
 | `Question` | MCQs | id, quizId, questionText, options (JSON), correctOption, marks |
 | `QuizAttempt` | Student submissions | id, quizId, studentId, answers (JSON), score, startedAt, submittedAt, shuffleSeed (unique per quiz+student) |
 | `Assignment` | Coursework briefs | id, classId, title, description, fileUrl, deadline, totalMarks |

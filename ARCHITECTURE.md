@@ -103,7 +103,7 @@ wls/
   2. `Class`: Academic classes / batches (`id`, `name`, `description`, `createdAt`).
   3. `ClassTrainer`: Junction table mapping trainers to classes (`classId`, `trainerId`).
   4. `ClassStudent`: Junction table mapping enrolled students to classes (`classId`, `studentId`).
-  5. `Quiz`: Quiz metadata and dynamic schedules (`id`, `classId`, `title`, `openingTime`, `closingTime`, `totalMarks`, `questionsPerStudent`, `durationMinutes`, `suspensionEnabled`, `suspensionMinutes`, `allowLateSubmission`, `lateSubmissionMinutes`).
+  5. `Quiz`: Quiz metadata and dynamic schedules (`id`, `classId`, `title`, `openingTime`, `closingTime`, `totalMarks`, `questionsPerStudent`, `durationMinutes`, `suspensionEnabled`, `suspensionMinutes`, `allowLateSubmission`, `lateSubmissionMinutes`, `isActive`).
   6. `Question`: Individual quiz questions and options (`id`, `quizId`, `questionText`, `options` [JSON array], `correctOption`, `marks`).
   7. `QuizAttempt`: Student submissions and automated grading results (`id`, `quizId`, `studentId`, `answers` [JSON], `score`, `startedAt`, `submittedAt`, `shuffleSeed`).
   8. `QuizSuspension`: Tab switch violation tracking (`id`, `quizId`, `studentId`, `violationCount`, `suspensionLevel`, `suspendedUntil`).
