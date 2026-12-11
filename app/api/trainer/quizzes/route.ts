@@ -180,6 +180,8 @@ export async function PATCH(req: Request) {
 
       // Clear attempts since questions changed
       await prisma.quizAttempt.deleteMany({ where: { quizId } });
+      // Per-student deadline extensions belonged to the old question set.
+      await prisma.quizDeadlineExtension.deleteMany({ where: { quizId } });
     }
 
     const timesChanged = Boolean(updateData.openingTime || updateData.closingTime);
@@ -214,6 +216,8 @@ export async function PATCH(req: Request) {
     // Reschedule: delete all old attempts only when times changed
     if (timesChanged) {
       await prisma.quizAttempt.deleteMany({ where: { quizId } });
+      // Extensions were granted against the old schedule; the new times apply to everyone.
+      await prisma.quizDeadlineExtension.deleteMany({ where: { quizId } });
     }
 
     return NextResponse.json({

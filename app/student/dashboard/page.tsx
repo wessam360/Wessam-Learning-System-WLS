@@ -32,6 +32,9 @@ interface QuizItem {
   class: { id: string; name: string };
   openingTime: string;
   closingTime: string;
+  effectiveClosingTime?: string;
+  extendedDeadline?: string | null;
+  hasDeadlineExtension?: boolean;
   totalMarks: number;
   questionCount: number;
   status: 'UPCOMING' | 'ACTIVE' | 'CLOSED';
@@ -629,7 +632,12 @@ const [studentProfile, setStudentProfile] = useState<any | null>(null);
                       <div className="text-[11px] text-[var(--muted-text)] space-y-1">
                         <div>Class: <span className="text-[var(--foreground)] font-semibold">{quiz.class.name}</span></div>
                         <div>Opens: {new Date(quiz.openingTime).toLocaleString()}</div>
-                        <div>Closes: {new Date(quiz.closingTime).toLocaleString()}</div>
+                        <div>Closes: {new Date(quiz.effectiveClosingTime || quiz.closingTime).toLocaleString()}</div>
+                        {quiz.hasDeadlineExtension && quiz.extendedDeadline && (
+                          <div className="text-amber-500 font-semibold">
+                            Extended deadline: {new Date(quiz.extendedDeadline).toLocaleString()} (original {new Date(quiz.closingTime).toLocaleString()})
+                          </div>
+                        )}
                         {(quiz as any).durationMinutes && (
                           <div className="text-blue-500 font-semibold">
                             Duration: {(quiz as any).durationMinutes} mins
@@ -691,6 +699,11 @@ const [studentProfile, setStudentProfile] = useState<any | null>(null);
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3.5 border-b border-[var(--card-border)]">
                       <div>
                         <h3 className="text-base font-bold text-[var(--foreground)]">{activeExam.title}</h3>
+                        {activeExam.hasDeadlineExtension && activeExam.extendedDeadline && (
+                          <p className="text-[11px] text-amber-500 font-semibold mt-0.5">
+                            Extended deadline: {new Date(activeExam.extendedDeadline).toLocaleString()}
+                          </p>
+                        )}
                         <p className="text-xs text-[var(--muted-text)] mt-0.5">
                           Question {safeIdx + 1} of {totalQuestions} • Total {activeExam.totalMarks} Marks
                           {activeExam.durationMinutes ? ` • ${activeExam.durationMinutes} min limit` : ''}

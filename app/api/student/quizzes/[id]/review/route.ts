@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { getSession } from '@/lib/auth';
 import { selectQuestionsForStudent, shuffleOptionsForStudent } from '@/lib/quiz-randomizer';
+import { getEffectiveClosingTime } from '@/lib/quiz-deadline';
 
 export const dynamic = 'force-dynamic';
 
@@ -22,6 +23,10 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
         attempts: {
           where: { studentId: session.id },
         },
+        deadlineExtensions: {
+          where: { studentId: session.id },
+          select: { extendedDeadline: true },
+        },
       },
     });
 
@@ -34,14 +39,16 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
       return NextResponse.json({ error: 'No submitted attempt found for this quiz.' }, { status: 404 });
     }
 
-    // Secure post-deadline lock check
+    // Secure post-deadline lock check. For a student with a retake extension
+    // their personal deadline governs, so answers stay locked until it passes.
+    const effectiveClosingTime = getEffectiveClosingTime(quiz.closingTime, quiz.deadlineExtensions[0]?.extendedDeadline);
     const now = new Date();
-    if (now <= new Date(quiz.closingTime)) {
+    if (now <= effectiveClosingTime) {
       return NextResponse.json(
         {
           error:
             'Detailed answer key and review are securely locked until the exam deadline passes at ' +
-            new Date(quiz.closingTime).toLocaleString(),
+            effectiveClosingTime.toLocaleString(),
         },
         { status: 403 }
       );

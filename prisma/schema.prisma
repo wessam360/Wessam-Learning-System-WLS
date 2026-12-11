@@ -26,6 +26,8 @@ model User {
   studentClasses        ClassStudent[]
   quizAttempts          QuizAttempt[]
   quizSuspensions       QuizSuspension[]
+  quizDeadlineExtensions QuizDeadlineExtension[]
+  grantedDeadlineExtensions QuizDeadlineExtension[] @relation("DeadlineGrantedBy")
   assignmentSubmissions AssignmentSubmission[]
   posts                 Post[]
   comments              Comment[]
@@ -89,6 +91,7 @@ model Quiz {
   questions Question[]
   attempts  QuizAttempt[]
   suspensions QuizSuspension[]
+  deadlineExtensions QuizDeadlineExtension[]
 }
 
 model Question {
@@ -143,6 +146,24 @@ model QuizSuspension {
   suspendedUntil DateTime? // Null = not suspended or permanent
   createdAt      DateTime  @default(now())
   updatedAt      DateTime  @updatedAt
+
+  @@unique([quizId, studentId])
+}
+
+// Per-student extended deadline granted by a trainer during a retake.
+// Replaces Quiz.closingTime for this student only, so selected students can
+// start/submit a retaken quiz after the original deadline has passed.
+model QuizDeadlineExtension {
+  id              String   @id @default(cuid())
+  quizId          String
+  quiz            Quiz     @relation(fields: [quizId], references: [id], onDelete: Cascade)
+  studentId       String
+  student         User     @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  extendedDeadline DateTime // Effective closing time for this student
+  grantedById     String?
+  grantedBy       User?    @relation("DeadlineGrantedBy", fields: [grantedById], references: [id], onDelete: SetNull)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
 
   @@unique([quizId, studentId])
 }

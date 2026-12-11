@@ -107,16 +107,17 @@ wls/
   6. `Question`: Individual quiz questions and options (`id`, `quizId`, `questionText`, `options` [JSON array], `correctOption`, `marks`).
   7. `QuizAttempt`: Student submissions and automated grading results (`id`, `quizId`, `studentId`, `answers` [JSON], `score`, `startedAt`, `submittedAt`, `shuffleSeed`).
   8. `QuizSuspension`: Tab switch violation tracking (`id`, `quizId`, `studentId`, `violationCount`, `suspensionLevel`, `suspendedUntil`).
-  9. `Assignment`: Assignment briefs and deadlines (`id`, `classId`, `title`, `description`, `fileUrl`, `deadline`, `totalMarks`).
-  10. `AssignmentSubmission`: Student file uploads and instructor grading (`id`, `assignmentId`, `studentId`, `fileUrl`, `obtainedMarks`, `feedback`).
-  11. `Post`: Social feed posts (`id`, `authorId`, `content`, `createdAt`, `updatedAt`).
-  12. `PostClass`: Junction table mapping posts to multiple classes (`id`, `postId`, `classId`).
-  13. `Comment`: Post comments (`id`, `postId`, `authorId`, `content`, `createdAt`).
-  14. `PostLike`: Post likes (`id`, `postId`, `userId`, `createdAt`).
+  9. `QuizDeadlineExtension`: Per-student extended deadline granted with a retake (`id`, `quizId`, `studentId`, `extendedDeadline`, `grantedById`; unique per quiz+student). Replaces `Quiz.closingTime` for that student only in `lib/quiz-deadline.ts` (`getEffectiveClosingTime`).
+  10. `Assignment`: Assignment briefs and deadlines (`id`, `classId`, `title`, `description`, `fileUrl`, `deadline`, `totalMarks`).
+  11. `AssignmentSubmission`: Student file uploads and instructor grading (`id`, `assignmentId`, `studentId`, `fileUrl`, `obtainedMarks`, `feedback`).
+  12. `Post`: Social feed posts (`id`, `authorId`, `content`, `createdAt`, `updatedAt`).
+  13. `PostClass`: Junction table mapping posts to multiple classes (`id`, `postId`, `classId`).
+  14. `Comment`: Post comments (`id`, `postId`, `authorId`, `content`, `createdAt`).
+  15. `PostLike`: Post likes (`id`, `postId`, `userId`, `createdAt`).
 
 ### Cascade Deletes:
 - Class → ClassTrainer, ClassStudent, Quiz, Assignment, PostClass
-- Quiz → Question, QuizAttempt, QuizSuspension
+- Quiz → Question, QuizAttempt, QuizSuspension, QuizDeadlineExtension
 - Assignment → AssignmentSubmission
 - User → ClassTrainer, ClassStudent, QuizAttempt, AssignmentSubmission, Post, Comment, PostLike
 - Post → Comment, PostLike, PostClass

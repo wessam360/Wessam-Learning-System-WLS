@@ -2,17 +2,9 @@ import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { getSession } from '@/lib/auth';
 import { selectQuestionsForStudent, shuffleOptionsForStudent } from '@/lib/quiz-randomizer';
+import { computeExpiresAt, getEffectiveClosingTime, isWithinSubmissionWindow } from '@/lib/quiz-deadline';
 
 export const dynamic = 'force-dynamic';
-
-function computeExpiresAt(startedAt: Date, durationMinutes: number | null, closingTime: Date): Date {
-  const closeMs = new Date(closingTime).getTime();
-  if (!durationMinutes || durationMinutes <= 0) {
-    return new Date(closeMs);
-  }
-  const durationEndMs = new Date(startedAt).getTime() + durationMinutes * 60 * 1000;
-  return new Date(Math.min(durationEndMs, closeMs));
-}
 
 function gradeQuestions(
   questions: { id: string; options: string; correctOption: number; marks: number }[],
@@ -91,6 +83,10 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
         attempts: {
           where: { studentId: session.id },
         },
+        deadlineExtensions: {
+          where: { studentId: session.id },
+          select: { extendedDeadline: true },
+        },
       },
     });
 
@@ -116,13 +112,11 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
     if (now < new Date(quiz.openingTime)) {
       return NextResponse.json({ error: 'This exam has not opened yet.' }, { status: 403 });
     }
-    if (!attempt && now > new Date(quiz.closingTime)) {
-      // Allow late submission grace window
-      const lateMinutes = quiz.allowLateSubmission ? (quiz.lateSubmissionMinutes || 0) : 0;
-      const graceMs = lateMinutes * 60 * 1000;
-      if (now.getTime() > new Date(quiz.closingTime).getTime() + graceMs) {
-        return NextResponse.json({ error: 'This exam has closed.' }, { status: 403 });
-      }
+    // Per-student extension (granted with a retake) replaces the quiz deadline for this student.
+    const effectiveClosingTime = getEffectiveClosingTime(quiz.closingTime, quiz.deadlineExtensions[0]?.extendedDeadline);
+    const hasDeadlineExtension = effectiveClosingTime.getTime() > new Date(quiz.closingTime).getTime();
+    if (!attempt && !isWithinSubmissionWindow(now, effectiveClosingTime, quiz.allowLateSubmission, quiz.lateSubmissionMinutes)) {
+      return NextResponse.json({ error: 'This exam has closed.' }, { status: 403 });
     }
 
     // Create persistent session on first open; reuse existing session on reload/re-entry
@@ -139,7 +133,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
       });
     }
 
-    const expiresAt = computeExpiresAt(attempt.startedAt, quiz.durationMinutes, quiz.closingTime);
+    const expiresAt = computeExpiresAt(attempt.startedAt, quiz.durationMinutes, effectiveClosingTime);
     const remainingSeconds = Math.max(0, Math.floor((expiresAt.getTime() - now.getTime()) / 1000));
 
     let savedAnswers: Record<string, string> = {};
@@ -191,6 +185,9 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
         durationMinutes: quiz.durationMinutes,
         openingTime: quiz.openingTime,
         closingTime: quiz.closingTime,
+        effectiveClosingTime: effectiveClosingTime.toISOString(),
+        extendedDeadline: hasDeadlineExtension ? effectiveClosingTime.toISOString() : null,
+        hasDeadlineExtension,
         startedAt: attempt.startedAt,
         expiresAt: expiresAt.toISOString(),
         remainingSeconds,
@@ -226,14 +223,24 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
           studentId: session.id,
         },
       },
-      include: { quiz: true },
+      include: {
+        quiz: {
+          include: {
+            deadlineExtensions: {
+              where: { studentId: session.id },
+              select: { extendedDeadline: true },
+            },
+          },
+        },
+      },
     });
 
     if (!attempt || attempt.submittedAt !== null) {
       return NextResponse.json({ error: 'No active exam session.' }, { status: 400 });
     }
 
-    const expiresAt = computeExpiresAt(attempt.startedAt, attempt.quiz.durationMinutes, attempt.quiz.closingTime);
+    const effectiveClosingTime = getEffectiveClosingTime(attempt.quiz.closingTime, attempt.quiz.deadlineExtensions[0]?.extendedDeadline);
+    const expiresAt = computeExpiresAt(attempt.startedAt, attempt.quiz.durationMinutes, effectiveClosingTime);
     if (Date.now() > expiresAt.getTime() + 30 * 1000) {
       return NextResponse.json({ error: 'Exam session expired.' }, { status: 403 });
     }
@@ -284,6 +291,10 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
         attempts: {
           where: { studentId: session.id },
         },
+        deadlineExtensions: {
+          where: { studentId: session.id },
+          select: { extendedDeadline: true },
+        },
       },
     });
 
@@ -305,9 +316,12 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       return NextResponse.json({ error: 'Exam is not yet open.' }, { status: 403 });
     }
 
-    // Enforce server-side session expiration + grace buffer
+    // Enforce server-side session expiration + grace buffer.
+    // A per-student extension (granted with a retake) replaces the quiz deadline for this student,
+    // so they can submit late up to their extended deadline (+ quiz late grace when enabled).
     const startedAt = existingAttempt?.startedAt ?? now;
-    const expiresAt = computeExpiresAt(startedAt, quiz.durationMinutes, quiz.closingTime);
+    const effectiveClosingTime = getEffectiveClosingTime(quiz.closingTime, quiz.deadlineExtensions[0]?.extendedDeadline);
+    const expiresAt = computeExpiresAt(startedAt, quiz.durationMinutes, effectiveClosingTime);
     let graceBuffer = 30 * 1000;
     if (quiz.allowLateSubmission) {
       graceBuffer = (quiz.lateSubmissionMinutes || 0) * 60 * 1000 + 30 * 1000;

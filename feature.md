@@ -262,7 +262,7 @@ WLS is a high-performance Learning Management System designed for class orchestr
 
 ---
 
-## 7. Database Schema (9 Models)
+## 7. Database Schema (15 Models)
 
 | Model | Purpose | Key Fields |
 |-------|---------|------------|
@@ -273,14 +273,20 @@ WLS is a high-performance Learning Management System designed for class orchestr
 | `Quiz` | Timed exams | id, classId, title, openingTime, closingTime, totalMarks, questionsPerStudent, durationMinutes, suspensionEnabled, suspensionMinutes, allowLateSubmission, lateSubmissionMinutes, isActive (manual toggle) |
 | `Question` | MCQs | id, quizId, questionText, options (JSON), correctOption, marks |
 | `QuizAttempt` | Student submissions | id, quizId, studentId, answers (JSON), score, startedAt, submittedAt, shuffleSeed (unique per quiz+student) |
+| `QuizSuspension` | Tab-switch violations | id, quizId, studentId, violationCount, suspensionLevel, suspendedUntil (unique per quiz+student) |
+| `QuizDeadlineExtension` | Per-student extended deadline (retake) | id, quizId, studentId, extendedDeadline, grantedById (unique per quiz+student) |
 | `Assignment` | Coursework briefs | id, classId, title, description, fileUrl, deadline, totalMarks |
 | `AssignmentSubmission` | Student uploads + grading | id, assignmentId, studentId, fileUrl, obtainedMarks, feedback, submittedAt (unique per assignment+student) |
+| `Post` | Social feed posts | id, authorId, content, createdAt, updatedAt |
+| `PostClass` | Junction: Post ↔ Class | id, postId, classId (unique pair) |
+| `Comment` | Post comments | id, postId, authorId, content, createdAt |
+| `PostLike` | Post likes | id, postId, userId (unique pair) |
 
 ### Cascade Deletes
 - Class deletion cascades to ClassTrainer, ClassStudent, Quiz, Assignment
-- Quiz deletion cascades to Question, QuizAttempt
+- Quiz deletion cascades to Question, QuizAttempt, QuizSuspension, QuizDeadlineExtension
 - Assignment deletion cascades to AssignmentSubmission
-- User deletion cascades to ClassTrainer, ClassStudent, QuizAttempt, AssignmentSubmission
+- User deletion cascades to ClassTrainer, ClassStudent, QuizAttempt, QuizDeadlineExtension (as student), AssignmentSubmission
 
 ---
 
@@ -456,6 +462,15 @@ WLS is a high-performance Learning Management System designed for class orchestr
 - Deletes selected students' attempts and suspensions
 - Students can retake quiz with fresh attempt
 - API: POST /api/trainer/quizzes/retake (quizId, studentIds[])
+
+### Quiz Retake Deadline Extension (Late Submission for Selected Students)
+- In the Retake modal, trainer can tick "Extend deadline for selected students" and pick a new deadline (datetime picker or quick presets +1h / +6h / +24h / +2 days from the later of closing time or now)
+- Stored per student in `QuizDeadlineExtension` (quizId + studentId unique, extendedDeadline, grantedById); the quiz-wide `closingTime` is unchanged for everyone else
+- Extended deadline must be in the future and after the original closing time (validated in the modal and server-side via `validateExtendedDeadline` in `lib/quiz-deadline.ts`)
+- Retake API validates that every selected student is enrolled in the quiz class; with an extension it upserts `QuizDeadlineExtension` rows, without one it clears any stale extension for those students
+- Student side uses the effective deadline (`getEffectiveClosingTime`) everywhere: quiz list status/canAttempt, exam start, auto-save, submit (plus quiz late grace when enabled), reshuffle, and review lock; dashboard/exam UI show an "Extended deadline" notice
+- Rescheduling a quiz or replacing its questions clears all deadline extensions with the attempts
+- API: POST /api/trainer/quizzes/retake (quizId, studentIds[], extendedDeadline? ISO string); GET .../retake?quizId= also returns `extensions` per student
 
 ### Quiz Retake (Enhanced)
 - Retake modal shows student status: score, submission date, suspension info

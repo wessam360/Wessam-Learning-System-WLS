@@ -29,6 +29,11 @@ interface ExamPayload {
   className: string;
   totalMarks: number;
   durationMinutes: number | null;
+  closingTime?: string;
+  effectiveClosingTime?: string;
+  extendedDeadline?: string | null;
+  hasDeadlineExtension?: boolean;
+  startedAt?: string;
   expiresAt: string;
   remainingSeconds: number;
   serverTime?: string;
@@ -533,6 +538,11 @@ export default function SecureExamPage() {
                 {exam.className} • Question {safeIdx + 1} of {totalQuestions} • {exam.totalMarks} Marks
                 {savingIndicator ? ' • Saving...' : ' • Auto-saved'}
               </p>
+              {exam.hasDeadlineExtension && exam.extendedDeadline && (
+                <p className="text-[11px] text-amber-500 font-semibold mt-0.5">
+                  Extended deadline: {new Date(exam.extendedDeadline).toLocaleString()}
+                </p>
+              )}
             </div>
           </div>
 

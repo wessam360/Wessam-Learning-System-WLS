@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { getSession } from '@/lib/auth';
+import { getEffectiveClosingTime } from '@/lib/quiz-deadline';
 
 export const dynamic = 'force-dynamic';
 
@@ -27,6 +28,10 @@ export async function GET() {
           where: { studentId: session.id },
           select: { id: true, score: true, submittedAt: true },
         },
+        deadlineExtensions: {
+          where: { studentId: session.id },
+          select: { extendedDeadline: true },
+        },
         _count: { select: { questions: true } },
       },
       orderBy: { openingTime: 'desc' },
@@ -37,6 +42,10 @@ export async function GET() {
     const formatted = quizzes.map((q) => {
       const openDate = new Date(q.openingTime);
       const closeDate = new Date(q.closingTime);
+      // Per-student extension (granted with a retake) replaces the quiz deadline for this student.
+      const extension = q.deadlineExtensions[0] || null;
+      const effectiveCloseDate = getEffectiveClosingTime(closeDate, extension?.extendedDeadline);
+      const hasDeadlineExtension = !!extension && effectiveCloseDate.getTime() > closeDate.getTime();
       const attempt = q.attempts[0] || null;
       const isSubmitted = !!attempt && attempt.submittedAt !== null;
       const isInProgress = !!attempt && attempt.submittedAt === null;
@@ -44,9 +53,9 @@ export async function GET() {
       let status: 'UPCOMING' | 'ACTIVE' | 'CLOSED' = 'UPCOMING';
       if (!q.isActive) {
         status = 'CLOSED';
-      } else if (now >= openDate && now <= closeDate) {
+      } else if (now >= openDate && now <= effectiveCloseDate) {
         status = 'ACTIVE';
-      } else if (now > closeDate) {
+      } else if (now > effectiveCloseDate) {
         status = 'CLOSED';
       }
 
@@ -56,6 +65,9 @@ export async function GET() {
         class: q.class,
         openingTime: q.openingTime,
         closingTime: q.closingTime,
+        effectiveClosingTime: effectiveCloseDate.toISOString(),
+        extendedDeadline: hasDeadlineExtension ? effectiveCloseDate.toISOString() : null,
+        hasDeadlineExtension,
         durationMinutes: q.durationMinutes,
         totalMarks: q.totalMarks,
         questionCount:

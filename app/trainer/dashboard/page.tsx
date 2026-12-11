@@ -97,8 +97,10 @@ export default function TrainerDashboardPage() {
   const [retakeQuiz, setRetakeQuiz] = useState<any | null>(null);
   const [retakeStudentIds, setRetakeStudentIds] = useState<string[]>([]);
   const [retaking, setRetaking] = useState(false);
-  const [retakeStatus, setRetakeStatus] = useState<{ attempts: Record<string, any>; suspensions: Record<string, any> } | null>(null);
+  const [retakeStatus, setRetakeStatus] = useState<{ attempts: Record<string, any>; suspensions: Record<string, any>; extensions?: Record<string, any> } | null>(null);
   const [retakeSearch, setRetakeSearch] = useState('');
+  const [retakeExtendDeadline, setRetakeExtendDeadline] = useState(false);
+  const [retakeDeadline, setRetakeDeadline] = useState('');
   const [rescheduleOpening, setRescheduleOpening] = useState('');
   const [rescheduleClosing, setRescheduleClosing] = useState('');
   const [rescheduleDuration, setRescheduleDuration] = useState('');
@@ -144,6 +146,10 @@ export default function TrainerDashboardPage() {
   const [assignmentDeadline, setAssignmentDeadline] = useState('');
   const [assignmentTotalMarks, setAssignmentTotalMarks] = useState(100);
   const [creatingAssignment, setCreatingAssignment] = useState(false);
+  // Assignment reschedule state
+  const [rescheduleAssignment, setRescheduleAssignment] = useState<any | null>(null);
+  const [rescheduleAssignmentDeadline, setRescheduleAssignmentDeadline] = useState('');
+  const [reschedulingAssignment, setReschedulingAssignment] = useState(false);
 
   // Grade Submissions State
   const [gradingSubmission, setGradingSubmission] = useState<any | null>(null);
@@ -517,11 +523,43 @@ const handleRescheduleQuiz = async (e: React.FormEvent) => {
     }
   };
 
+const toLocalInputValue = (d: Date) => {
+  const _pad = (n: number) => String(n).padStart(2, '0');
+  return d.getFullYear() + '-' + _pad(d.getMonth() + 1) + '-' + _pad(d.getDate()) + 'T' + _pad(d.getHours()) + ':' + _pad(d.getMinutes());
+};
+
+const handleRetakeDeadlinePreset = (addHours: number) => {
+  if (!retakeQuiz) return;
+  const base = Math.max(new Date(retakeQuiz.closingTime).getTime(), Date.now());
+  setRetakeDeadline(toLocalInputValue(new Date(base + addHours * 60 * 60 * 1000)));
+};
+
 const handleRetakeQuiz = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!retakeQuiz || retakeStudentIds.length === 0) {
       setError('Please select at least one student.');
       return;
+    }
+    let extendedDeadlineIso: string | undefined;
+    if (retakeExtendDeadline) {
+      if (!retakeDeadline) {
+        setError('Please choose an extended deadline for the selected students.');
+        return;
+      }
+      const extDate = new Date(retakeDeadline);
+      if (isNaN(extDate.getTime())) {
+        setError('Please provide a valid extended deadline.');
+        return;
+      }
+      if (extDate.getTime() <= new Date(retakeQuiz.closingTime).getTime()) {
+        setError(`Extended deadline must be after the original closing time (${new Date(retakeQuiz.closingTime).toLocaleString()}).`);
+        return;
+      }
+      if (extDate.getTime() <= Date.now()) {
+        setError('Extended deadline must be in the future.');
+        return;
+      }
+      extendedDeadlineIso = extDate.toISOString();
     }
     setRetaking(true);
     setError(null);
@@ -529,7 +567,7 @@ const handleRetakeQuiz = async (e: React.FormEvent) => {
       const res = await fetch('/api/trainer/quizzes/retake', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ quizId: retakeQuiz.id, studentIds: retakeStudentIds }),
+        body: JSON.stringify({ quizId: retakeQuiz.id, studentIds: retakeStudentIds, extendedDeadline: extendedDeadlineIso }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Failed to enable retake');
@@ -537,6 +575,8 @@ const handleRetakeQuiz = async (e: React.FormEvent) => {
       setRetakeQuiz(null);
       setRetakeStudentIds([]);
       setRetakeSearch('');
+      setRetakeExtendDeadline(false);
+      setRetakeDeadline('');
       fetchClassDetails(selectedClassId);
     } catch (err: any) {
       setError(err.message);
@@ -590,7 +630,7 @@ const handleRetakeAssignment = async (e: React.FormEvent) => {
           title: assignmentTitle.trim(),
           description: assignmentDesc.trim() || undefined,
           fileUrl: assignmentFileUrl.trim() || undefined,
-          deadline: assignmentDeadline,
+           deadline: new Date(assignmentDeadline).toISOString(),
           totalMarks: assignmentTotalMarks,
         }),
       });
@@ -607,6 +647,45 @@ const handleRetakeAssignment = async (e: React.FormEvent) => {
       setError(err.message);
     } finally {
       setCreatingAssignment(false);
+    }
+  };
+
+  const handleRescheduleAssignment = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!rescheduleAssignment || !rescheduleAssignmentDeadline) {
+      setError('Please select a new deadline.');
+      return;
+    }
+    const parsedDeadline = new Date(rescheduleAssignmentDeadline);
+    if (isNaN(parsedDeadline.getTime())) {
+      setError('Invalid deadline format.');
+      return;
+    }
+    if (parsedDeadline.getTime() <= Date.now()) {
+      setError('New deadline must be in the future.');
+      return;
+    }
+    setReschedulingAssignment(true);
+    setError(null);
+    try {
+      const res = await fetch('/api/trainer/assignments/reschedule', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          assignmentId: rescheduleAssignment.id,
+          deadline: parsedDeadline.toISOString(),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed to reschedule assignment');
+      setSuccess(data.message || `Assignment "${data.assignment?.title || rescheduleAssignment.title}" rescheduled.`);
+      setRescheduleAssignment(null);
+      setRescheduleAssignmentDeadline('');
+      fetchClassDetails(selectedClassId);
+    } catch (err: any) {
+      setError(err.message);
+    } finally {
+      setReschedulingAssignment(false);
     }
   };
 
@@ -1135,19 +1214,21 @@ const handleRetakeAssignment = async (e: React.FormEvent) => {
                               setRetakeQuiz(quiz);
                               setRetakeStudentIds([]);
                               setRetakeStatus(null);
+                              setRetakeExtendDeadline(false);
+                              setRetakeDeadline(toLocalInputValue(new Date(Math.max(new Date(quiz.closingTime).getTime(), Date.now()) + 24 * 60 * 60 * 1000)));
                               // Fetch student status for this quiz
                               try {
                                 const res = await fetch(`/api/trainer/quizzes/retake?quizId=${quiz.id}`);
                                 const data = await res.json();
                                 if (data.success) {
-                                  setRetakeStatus({ attempts: data.attempts || {}, suspensions: data.suspensions || {} });
+                                  setRetakeStatus({ attempts: data.attempts || {}, suspensions: data.suspensions || {}, extensions: data.extensions || {} });
                                 }
                               } catch {
                                 // ignore
                               }
                             }}
                             className="wls-btn-secondary py-1 px-2.5 text-[10px] font-semibold"
-                            title="Allow specific students to retake this quiz"
+                            title="Allow specific students to retake this quiz, optionally with an extended deadline"
                           >
                             <RefreshCw className="w-3 h-3" /> Retake
                           </button>
@@ -1871,7 +1952,7 @@ const handleRetakeAssignment = async (e: React.FormEvent) => {
                 </div>
                 <button
                   type="button"
-                  onClick={() => { setRetakeQuiz(null); setRetakeStudentIds([]); setRetakeSearch(''); setError(null); }}
+                  onClick={() => { setRetakeQuiz(null); setRetakeStudentIds([]); setRetakeSearch(''); setRetakeExtendDeadline(false); setRetakeDeadline(''); setError(null); }}
                   className="text-[var(--muted-text)] hover:text-[var(--foreground)] p-1.5 rounded-lg"
                 >
                   <X className="w-5 h-5" />
@@ -1879,10 +1960,64 @@ const handleRetakeAssignment = async (e: React.FormEvent) => {
               </div>
 
               <div className="p-3.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-xs text-amber-700 dark:text-amber-300">
-                <strong>Warning:</strong> This will delete the selected students' previous attempts and suspensions, allowing them to retake the quiz.
+                <strong>Warning:</strong> This will delete the selected students' previous attempts and suspensions, allowing them to retake the quiz. If you also extend their deadline below, those students can start and submit after the original deadline has passed.
               </div>
 
               <form onSubmit={handleRetakeQuiz} className="space-y-4">
+                <div className="p-3.5 rounded-xl border border-[var(--card-border)] bg-[var(--table-header)] space-y-3">
+                  <label className="flex items-center gap-2.5 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={retakeExtendDeadline}
+                      onChange={(e) => setRetakeExtendDeadline(e.target.checked)}
+                      className="w-4 h-4 rounded border-[var(--card-border)] text-blue-600 focus:ring-blue-500"
+                    />
+                    <span className="text-xs font-semibold text-[var(--foreground)]">Extend deadline for selected students</span>
+                  </label>
+                  <p className="text-[11px] text-[var(--muted-text)]">
+                    Original deadline: <span className="font-semibold text-[var(--foreground)]">{new Date(retakeQuiz.closingTime).toLocaleString()}</span>. Only the selected students get the extra time; everyone else keeps the original deadline.
+                  </p>
+                  {retakeExtendDeadline && (
+                    <div className="space-y-2">
+                      <label className="text-xs font-semibold text-[var(--foreground)] block">New Deadline for Selected Students *</label>
+                      <input
+                        type="datetime-local"
+                        value={retakeDeadline}
+                        onChange={(e) => setRetakeDeadline(e.target.value)}
+                        className="wls-input w-full text-xs"
+                        required
+                      />
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-[10px] text-[var(--muted-text)] font-semibold">Quick:</span>
+                        {[
+                          { label: '+1 hour', hours: 1 },
+                          { label: '+6 hours', hours: 6 },
+                          { label: '+24 hours', hours: 24 },
+                          { label: '+2 days', hours: 48 },
+                        ].map((preset) => (
+                          <button
+                            key={preset.label}
+                            type="button"
+                            onClick={() => handleRetakeDeadlinePreset(preset.hours)}
+                            className="wls-btn-secondary py-1 px-2.5 text-[10px] font-semibold"
+                          >
+                            {preset.label}
+                          </button>
+                        ))}
+                      </div>
+                      {retakeDeadline && (
+                        <p className="text-[11px] text-emerald-600 dark:text-emerald-400 font-semibold">
+                          Selected students can submit until: {new Date(retakeDeadline).toLocaleString()}
+                        </p>
+                      )}
+                      {new Date(retakeQuiz.closingTime).getTime() < Date.now() && (
+                        <p className="text-[11px] text-amber-600 dark:text-amber-400">
+                          The original deadline has already passed. Without an extension these students would not be able to enter the quiz.
+                        </p>
+                      )}
+                    </div>
+                  )}
+                </div>
 <div>
                   <label className="text-xs font-semibold text-[var(--foreground)] mb-2 block">
                     Select Students ({retakeStudentIds.length} selected)
@@ -1943,6 +2078,11 @@ const handleRetakeAssignment = async (e: React.FormEvent) => {
                                 {retakeStatus.suspensions[s.id].suspendedUntil && ` | Until: ${new Date(retakeStatus.suspensions[s.id].suspendedUntil).toLocaleString()}`}
                               </p>
                             )}
+                            {retakeStatus?.extensions?.[s.id] && (
+                              <p className="text-[10px] text-amber-500 mt-0.5">
+                                Extended deadline: {new Date(retakeStatus.extensions[s.id].extendedDeadline).toLocaleString()}
+                              </p>
+                            )}
                             {!retakeStatus?.attempts[s.id] && !retakeStatus?.suspensions[s.id] && retakeStatus && (
                               <p className="text-[10px] text-emerald-500 mt-0.5">No attempt yet</p>
                             )}
@@ -1975,7 +2115,7 @@ const handleRetakeAssignment = async (e: React.FormEvent) => {
                   <div className="flex gap-2">
                     <button
                       type="button"
-onClick={() => { setRetakeQuiz(null); setRetakeStudentIds([]); setRetakeSearch(''); setError(null); }}
+onClick={() => { setRetakeQuiz(null); setRetakeStudentIds([]); setRetakeSearch(''); setRetakeExtendDeadline(false); setRetakeDeadline(''); setError(null); }}
                       className="wls-btn-secondary py-2 px-4 text-xs font-semibold"
                     >
                       Cancel
@@ -1986,9 +2126,70 @@ onClick={() => { setRetakeQuiz(null); setRetakeStudentIds([]); setRetakeSearch('
                       className="wls-btn-primary py-2 px-4 text-xs font-semibold shadow-md"
                     >
                       {retaking ? <Loader2 className="w-4 h-4 animate-spin" /> : <RefreshCw className="w-4 h-4" />}
-                      {retaking ? 'Enabling...' : `Enable Retake (${retakeStudentIds.length})`}
+                      {retaking ? 'Enabling...' : retakeExtendDeadline ? `Enable Retake + Extend (${retakeStudentIds.length})` : `Enable Retake (${retakeStudentIds.length})`}
                     </button>
                   </div>
+                </div>
+              </form>
+            </div>
+          </div>
+        )}
+
+{/* Reschedule Assignment Modal */}
+        {rescheduleAssignment && (
+          <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+            <div className="wls-card max-w-lg w-full p-6 sm:p-7 space-y-5 shadow-2xl">
+              <div className="flex items-center justify-between pb-3.5 border-b border-[var(--card-border)]">
+                <div>
+                  <h3 className="text-base font-bold text-[var(--foreground)] flex items-center gap-2">
+                    <RefreshCw className="w-5 h-5 text-blue-500" /> Reschedule Assignment
+                  </h3>
+                  <p className="text-xs text-[var(--muted-text)] mt-0.5">{rescheduleAssignment.title}</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => { setRescheduleAssignment(null); setRescheduleAssignmentDeadline(''); setError(null); }}
+                  className="text-[var(--muted-text)] hover:text-[var(--foreground)] p-1.5 rounded-lg"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              <div className="p-3.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-xs text-amber-700 dark:text-amber-300">
+                <strong>Warning:</strong> Rescheduling clears all previous student submissions for this assignment.
+              </div>
+
+              <form onSubmit={handleRescheduleAssignment} className="space-y-4">
+                <div>
+                  <label className="text-xs font-semibold text-[var(--foreground)] mb-1.5 block">Current Deadline</label>
+                  <p className="text-xs text-[var(--muted-text)]">{new Date(rescheduleAssignment.deadline).toLocaleString()}</p>
+                </div>
+                <div>
+                  <label className="text-xs font-semibold text-[var(--foreground)] mb-1.5 block">New Deadline *</label>
+                  <input
+                    type="datetime-local"
+                    value={rescheduleAssignmentDeadline}
+                    onChange={(e) => setRescheduleAssignmentDeadline(e.target.value)}
+                    className="wls-input w-full text-xs"
+                    required
+                  />
+                </div>
+                <div className="flex justify-end gap-2 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => { setRescheduleAssignment(null); setRescheduleAssignmentDeadline(''); setError(null); }}
+                    className="wls-btn-secondary py-2 px-4 text-xs font-semibold"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={reschedulingAssignment || !rescheduleAssignmentDeadline}
+                    className="wls-btn-primary py-2 px-4 text-xs font-semibold shadow-md"
+                  >
+                    {reschedulingAssignment ? <Loader2 className="w-4 h-4 animate-spin" /> : <RefreshCw className="w-4 h-4" />}
+                    {reschedulingAssignment ? 'Rescheduling...' : 'Reschedule'}
+                  </button>
                 </div>
               </form>
             </div>
@@ -2176,19 +2377,11 @@ onClick={() => { setRetakeQuiz(null); setRetakeStudentIds([]); setRetakeSearch('
                           </a>
                         )}
                         <button
-                          onClick={() => {
-                            const newDeadline = prompt('Enter new deadline (YYYY-MM-DDTHH:MM):', new Date(asgn.deadline).toISOString().slice(0, 16));
-                            if (newDeadline) {
-                              fetch('/api/trainer/assignments/reschedule', {
-                                method: 'POST',
-                                headers: { 'Content-Type': 'application/json' },
-                                body: JSON.stringify({ assignmentId: asgn.id, deadline: newDeadline }),
-                              }).then((r) => r.json()).then((d) => {
-                                if (d.success) { setSuccess(d.message); fetchClassDetails(selectedClassId); }
-                                else setError(d.error);
-                              });
-                            }
-                          }}
+                            onClick={() => {
+                              setRescheduleAssignment(asgn);
+                              setRescheduleAssignmentDeadline(toLocalInputValue(new Date(asgn.deadline)));
+                              setError(null);
+                            }}
                           className="wls-btn-secondary py-1 px-2.5 text-[10px] font-semibold"
                           title="Reschedule assignment and clear submissions"
                         >

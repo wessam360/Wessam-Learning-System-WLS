@@ -2,17 +2,9 @@ import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { getSession } from '@/lib/auth';
 import { selectQuestionsForStudent, shuffleOptionsForStudent } from '@/lib/quiz-randomizer';
+import { computeExpiresAt, getEffectiveClosingTime, isWithinSubmissionWindow } from '@/lib/quiz-deadline';
 
 export const dynamic = 'force-dynamic';
-
-function computeExpiresAt(startedAt: Date, durationMinutes: number | null, closingTime: Date): Date {
-  const closeMs = new Date(closingTime).getTime();
-  if (!durationMinutes || durationMinutes <= 0) {
-    return new Date(closeMs);
-  }
-  const durationEndMs = new Date(startedAt).getTime() + durationMinutes * 60 * 1000;
-  return new Date(Math.min(durationEndMs, closeMs));
-}
 
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
@@ -44,11 +36,19 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
         attempts: {
           where: { studentId: session.id },
         },
+        deadlineExtensions: {
+          where: { studentId: session.id },
+          select: { extendedDeadline: true },
+        },
       },
     });
 
     if (!quiz) {
       return NextResponse.json({ error: 'Quiz not found.' }, { status: 404 });
+    }
+
+    if (quiz.isActive === false) {
+      return NextResponse.json({ error: 'This quiz has been deactivated by the trainer.' }, { status: 403 });
     }
 
     if (quiz.class.students.length === 0) {
@@ -65,7 +65,9 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     if (now < new Date(quiz.openingTime)) {
       return NextResponse.json({ error: 'This exam has not opened yet.' }, { status: 403 });
     }
-    if (!attempt && now > new Date(quiz.closingTime)) {
+    const effectiveClosingTime = getEffectiveClosingTime(quiz.closingTime, quiz.deadlineExtensions[0]?.extendedDeadline);
+    const hasDeadlineExtension = effectiveClosingTime.getTime() > new Date(quiz.closingTime).getTime();
+    if (!attempt && !isWithinSubmissionWindow(now, effectiveClosingTime, quiz.allowLateSubmission, quiz.lateSubmissionMinutes)) {
       return NextResponse.json({ error: 'This exam has closed.' }, { status: 403 });
     }
 
@@ -82,7 +84,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       });
     }
 
-    const expiresAt = computeExpiresAt(attempt.startedAt, quiz.durationMinutes, quiz.closingTime);
+    const expiresAt = computeExpiresAt(attempt.startedAt, quiz.durationMinutes, effectiveClosingTime);
     const remainingSeconds = Math.max(0, Math.floor((expiresAt.getTime() - now.getTime()) / 1000));
 
     let savedAnswers: Record<string, string> = {};
@@ -133,9 +135,13 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
         durationMinutes: quiz.durationMinutes,
         openingTime: quiz.openingTime,
         closingTime: quiz.closingTime,
+        effectiveClosingTime: effectiveClosingTime.toISOString(),
+        extendedDeadline: hasDeadlineExtension ? effectiveClosingTime.toISOString() : null,
+        hasDeadlineExtension,
         startedAt: attempt.startedAt,
         expiresAt: expiresAt.toISOString(),
         remainingSeconds,
+        serverTime: now.toISOString(),
         savedAnswers,
         questions: sanitizedQuestions,
       },
