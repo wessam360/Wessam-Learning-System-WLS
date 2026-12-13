@@ -79,9 +79,9 @@ export default function HomePage() {
 
           <div className="flex justify-center mb-8">
             <img
-              src="/images.png"
+              src="https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcSnX0M2-cJOayF3Ip63NRsHRqa1k2fumydeznmf5-6LSg&s=10"
               alt="WLS"
-              className="w-24 h-24 sm:w-32 sm:h-32 rounded-3xl object-cover shadow-2xl shadow-blue-500/30 ring-4 ring-blue-500/10"
+              className="w-24 h-24 sm:w-32 sm:h-32 rounded-3xl object-cover shadow-2xl shadow-blue-500/30 ring-4 ring-white/30 transition-transform duration-300 hover:scale-105 "
             />
           </div>
 
